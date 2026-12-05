@@ -1,6 +1,10 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using Newtonsoft.Json.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -62,42 +66,49 @@ namespace XIVLauncher.Common.Game
 
     public partial class Headlines
     {
-        public static async Task<Headlines> GetNews(Launcher game, ClientLanguage language, bool forceNa = false)
+        private const string NewsApi = "https://cqnews.web.sdo.com/api/news/newsList?gameCode=ff&CategoryCode=";
+
+        public static async Task<Headlines> GetNews(HttpClient client)
         {
-            var unixTimestamp = ApiHelpers.GetUnixMillis();
-            var langCode = language.GetLangCode(forceNa);
-            var url = $"https://frontier.ffxiv.com/news/headline.json?lang={langCode}&media=pcapp&_={unixTimestamp}";
-
-            var json = Encoding.UTF8.GetString(await game.DownloadAsLauncher(url, language, "application/json, text/plain, */*").ConfigureAwait(false));
-
-            var news = JsonConvert.DeserializeObject<Headlines>(json, Converter.SETTINGS);
-            foreach (var item in news.News)
-            {
-                if (string.IsNullOrEmpty(item.Url) && !string.IsNullOrEmpty(item.Id))
-                {
-                    item.Url = $"https://{language.GetLangCodeLodestone()}.finalfantasyxiv.com/lodestone/news/detail/{item.Id}";
-                }
-            }
-            foreach (var item in news.Topics)
-            {
-                if (string.IsNullOrEmpty(item.Url) && !string.IsNullOrEmpty(item.Id))
-                {
-                    item.Url = $"https://{language.GetLangCodeLodestone()}.finalfantasyxiv.com/lodestone/topics/detail/{item.Id}";
-                }
-            }
-            return news;
+            var json = await client.GetStringAsync(NewsApi + "8324,8325,8326,8327,5309,5310,5311,5312,5313&pageIndex=0&pageSize=16").ConfigureAwait(false);
+            return ParseSdoNews(json);
         }
 
-        public static async Task<IReadOnlyList<Banner>> GetBanners(Launcher game, ClientLanguage language, bool forceNa = false)
+        public static Headlines ParseSdoNews(string json)
         {
-            var unixTimestamp = ApiHelpers.GetUnixMillis();
-            var langCode = language.GetLangCode(forceNa);
-            var url = $"https://frontier.ffxiv.com/v2/topics/{langCode}/banner.json?lang={langCode}&media=pcapp&_={unixTimestamp}";
-
-            var json = Encoding.UTF8.GetString(await game.DownloadAsLauncher(url, language, "application/json, text/plain, */*").ConfigureAwait(false));
-
-            return JsonConvert.DeserializeObject<BannerRoot>(json, Converter.SETTINGS).Banner;
+            return new Headlines
+            {
+                News = GetSdoData(json).Select(row => new News
+                {
+                    Id = (string)row["Id"],
+                    Title = WebUtility.HtmlDecode((string)row["Title"]),
+                    Url = ArticleLink(row).AbsoluteUri,
+                    Date = new DateTimeOffset(DateTime.SpecifyKind(DateTime.Parse((string)row["PublishDate"], CultureInfo.InvariantCulture), DateTimeKind.Unspecified), TimeSpan.FromHours(8)),
+                    Tag = (int?)row["CategoryCode"] is 8324 or 8325 or 8326 or 8327 ? "Follow-up" : ""
+                }).ToArray(),
+                Topics = Array.Empty<News>(),
+                Pinned = Array.Empty<News>()
+            };
         }
+
+        public static async Task<IReadOnlyList<Banner>> GetBanners(HttpClient client)
+        {
+            var json = await client.GetStringAsync(NewsApi + "5203&pageIndex=0&pageSize=8").ConfigureAwait(false);
+            return ParseSdoBanners(json);
+        }
+
+        public static IReadOnlyList<Banner> ParseSdoBanners(string json) => GetSdoData(json)
+            .Where(row => IsWebUri((string)row["HomeImagePath"]))
+            .Select(row => new Banner { LsbBanner = new Uri((string)row["HomeImagePath"]), Link = ArticleLink(row) }).ToArray();
+
+        private static JArray GetSdoData(string json) => JObject.Parse(json)["Data"] as JArray
+            ?? throw new JsonException("Invalid SDO news response.");
+
+        private static bool IsWebUri(string url) => Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
+
+        private static Uri ArticleLink(JToken row) => IsWebUri((string)row["OutLink"])
+            ? new Uri((string)row["OutLink"])
+            : new Uri($"https://ff.web.sdo.com/web8/index.html#/newstab/newscont/{Uri.EscapeDataString((string)row["Id"] ?? "")}");
 
         public static async Task<IReadOnlyCollection<Banner>> GetMessage(Launcher game, ClientLanguage language, bool forceNa = false)
         {

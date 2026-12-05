@@ -114,79 +114,61 @@ namespace XIVLauncher.Windows
             {
                 _bannerChangeTimer?.Stop();
 
-                await Headlines.GetWorlds(_launcher, App.Settings.Language.GetValueOrDefault(ClientLanguage.English));
-                _banners = await Headlines.GetBanners(_launcher, App.Settings.Language.GetValueOrDefault(ClientLanguage.English), App.Settings.ForceNorthAmerica.GetValueOrDefault(false))
-                    .ConfigureAwait(false);
-
-                await Headlines.GetMessage(_launcher, App.Settings.Language.GetValueOrDefault(ClientLanguage.English), App.Settings.ForceNorthAmerica.GetValueOrDefault(false))
-                    .ConfigureAwait(false);
-
-                _headlines = await Headlines.GetNews(_launcher, App.Settings.Language.GetValueOrDefault(ClientLanguage.English), App.Settings.ForceNorthAmerica.GetValueOrDefault(false))
-                    .ConfigureAwait(false);
-
-                _bannerBitmaps = new BitmapImage[_banners.Count];
-                _bannerDotList = new();
-
-                for (var i = 0; i < _banners.Count; i++)
-                {
-                    var imageBytes = await _launcher.DownloadAsLauncher(_banners[i].LsbBanner.ToString(), App.Settings.Language.GetValueOrDefault(ClientLanguage.English));
-
-                    using var stream = new MemoryStream(imageBytes);
-
-                    var bitmapImage = new BitmapImage();
-                    bitmapImage.BeginInit();
-                    bitmapImage.StreamSource = stream;
-                    bitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-                    bitmapImage.EndInit();
-                    bitmapImage.Freeze();
-
-                    _bannerBitmaps[i] = bitmapImage;
-                    _bannerDotList.Add(new() { Index = i });
-                }
-
-                _bannerDotList[0].Active = true;
-
-                _ = this.Dispatcher.BeginInvoke(new Action(() =>
-                {
-                    this.BannerImage.Source = this._bannerBitmaps[0];
-                    this.BannerDot.ItemsSource = this._bannerDotList;
-                }));
-
-                _bannerChangeTimer = new Timer {Interval = 5000};
-
-                _bannerChangeTimer.Elapsed += (o, args) =>
-                {
-                    if (!this.IsVisible)
-                        return;
-
-                    _bannerDotList.ToList().ForEach(x => x.Active = false);
-
-                    if (_currentBannerIndex + 1 > _banners.Count - 1)
-                        _currentBannerIndex = 0;
-                    else
-                        _currentBannerIndex++;
-
-                    _bannerDotList[_currentBannerIndex].Active = true;
-
-                    Dispatcher.BeginInvoke(new Action(() =>
-                    {
-                        BannerImage.Source = _bannerBitmaps[_currentBannerIndex];
-                        BannerDot.ItemsSource = _bannerDotList.ToList();
-                    }));
-                };
-
-                _bannerChangeTimer.AutoReset = true;
-                _bannerChangeTimer.Start();
-
-                _ = Dispatcher.BeginInvoke(new Action(() => { NewsListView.ItemsSource = _headlines.News; }));
+                _headlines = await Headlines.GetNews(App.HttpClient).ConfigureAwait(false);
+                await Dispatcher.InvokeAsync(() => NewsListView.ItemsSource = _headlines.News);
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Could not get news");
-                _ = Dispatcher.BeginInvoke(new Action(() =>
+                Log.Error(ex, "Could not get CN news");
+                await Dispatcher.InvokeAsync(() => NewsListView.ItemsSource = new List<News>
                 {
-                    NewsListView.ItemsSource = new List<News> {new News {Title = Loc.Localize("NewsDlFailed", "Could not download news data."), Tag = "DlError"}};
-                }));
+                    new News { Title = Loc.Localize("NewsDlFailed", "Could not download news data."), Tag = "DlError" }
+                });
+            }
+
+            try
+            {
+                var banners = await Headlines.GetBanners(App.HttpClient).ConfigureAwait(false);
+                if (banners.Count == 0) return;
+                var bitmaps = new BitmapImage[banners.Count];
+                for (var i = 0; i < banners.Count; i++)
+                {
+                    var imageBytes = await App.HttpClient.GetByteArrayAsync(banners[i].LsbBanner).ConfigureAwait(false);
+                    using var stream = new MemoryStream(imageBytes);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.StreamSource = stream;
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    bitmaps[i] = bitmap;
+                }
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    _bannerChangeTimer?.Dispose();
+                    _banners = banners;
+                    _bannerBitmaps = bitmaps;
+                    _currentBannerIndex = 0;
+                    _bannerDotList = new ObservableCollection<BannerDotInfo>(Enumerable.Range(0, banners.Count)
+                        .Select(i => new BannerDotInfo { Index = i, Active = i == 0 }));
+                    BannerImage.Source = bitmaps[0];
+                    BannerDot.ItemsSource = _bannerDotList;
+                    _bannerChangeTimer = new Timer { Interval = 5000, AutoReset = true };
+                    _bannerChangeTimer.Elapsed += (_, _) => Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!IsVisible) return;
+                        _bannerDotList[_currentBannerIndex].Active = false;
+                        _currentBannerIndex = (_currentBannerIndex + 1) % _banners.Count;
+                        _bannerDotList[_currentBannerIndex].Active = true;
+                        BannerImage.Source = _bannerBitmaps[_currentBannerIndex];
+                        BannerDot.ItemsSource = _bannerDotList.ToList();
+                    }));
+                    _bannerChangeTimer.Start();
+                });
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Could not get CN banners");
             }
         }
 
@@ -676,7 +658,7 @@ namespace XIVLauncher.Windows
                 // Restore the size of the window to what we expect it to be
                 // There's no better way to do it that doesn't make me wanna off myself
                 Width = 845;
-                Height = 376;
+                Height = MinHeight;
             }
             catch (Exception ex)
             {

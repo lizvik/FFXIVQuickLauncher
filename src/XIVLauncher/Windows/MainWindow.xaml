@@ -12,7 +12,7 @@
     mc:Ignorable="d"
     Title="XIVLauncher"
     Width="845"
-    Height="500"
+    Height="500" MinHeight="500" MinWidth="845"
     ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
     Icon="pack://application:,,,/Resources/dalamud_icon.ico"
     TextElement.Foreground="{DynamicResource MaterialDesignBody}"
@@ -23,7 +23,7 @@
 
     <Window.Resources>
         <system:Double x:Key="BannerCardWidth">544</system:Double>
-        <system:Double x:Key="BannerCardHeight">337</system:Double>
+        <system:Double x:Key="BannerCardHeight">270</system:Double>
     </Window.Resources>
 
     <Grid>
@@ -99,7 +99,7 @@
                                 Grid.Row="1"
                                 Grid.Column="0"
                                 Margin="0 10 0 0"
-                                Height="94"
+                                VerticalAlignment="Stretch"
                                 HorizontalAlignment="Left" Width="{DynamicResource BannerCardWidth}">
                                 <ListView x:Name="NewsListView" MouseUp="NewsListView_OnMouseUp">
                                     <ListView.ItemTemplate>
@@ -148,14 +148,15 @@
                                 Grid.Column="1"
                                 Orientation="Horizontal"
                                 HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Margin="0 0 -10 -10">
+                                VerticalAlignment="Bottom"
+                                Panel.ZIndex="1"
+                                Margin="0,0,0,10">
                                 <Button
                                     x:Name="QueueButton" Visibility="Collapsed"
                                     Style="{DynamicResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
                                     Focusable="False"
                                     ToolTip="{Binding MaintenanceQueue}"
-                                    Margin="0" Height="77" Width="77"
+                                    Margin="0" Height="50" Width="50"
                                     Click="QueueButton_OnClick">
                                     <StackPanel Orientation="Vertical"
                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -169,7 +170,7 @@
                                     HorizontalAlignment="Left"
                                     Focusable="False"
                                     ToolTip="{Binding WorldStatusLoc}"
-                                    Margin="0" Height="77" Width="77"
+                                    Margin="0" Height="50" Width="50"
                                     Click="WorldStatusButton_Click">
                                     <StackPanel Orientation="Vertical"
                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -183,7 +184,7 @@
                                     Style="{DynamicResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
                                     Focusable="False"
                                     ToolTip="{Binding SettingsLoc}"
-                                    Margin="0" Height="77" Width="77"
+                                    Margin="0" Height="50" Width="50"
                                     Command="{x:Static materialDesign:Transitioner.MovePreviousCommand}">
                                     <StackPanel Orientation="Vertical"
                                                 HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
@@ -196,6 +197,7 @@
                             <materialDesign:Card
                                 Grid.Row="0"
                                 Grid.Column="1"
+                                Grid.RowSpan="2"
                                 Width="255"
                                 Margin="0"
                                 HorizontalAlignment="Right"
@@ -232,10 +234,9 @@
                                             <materialDesign:FadeWipe />
                                         </materialDesign:TransitionerSlide.BackwardWipe>
 
-                                        <DockPanel
+                                        <StackPanel
                                             Margin="22,10,22,10">
                                             <TextBox
-                                                DockPanel.Dock="Top"
                                                 x:Name="LoginUsername"
                                                 HorizontalAlignment="Stretch"
                                                 Height="24"
@@ -244,7 +245,6 @@
                                                 materialDesign:HintAssist.Hint="盛趣账号"
                                                 Text="{Binding Username}" />
                                             <PasswordBox
-                                                DockPanel.Dock="Top"
                                                 x:Name="LoginPassword"
                                                 HorizontalAlignment="Stretch"
                                                 Height="24"
@@ -254,27 +254,26 @@
                                                 materialDesign:HintAssist.Hint="密码" />
 
                                             <CheckBox
-                                                DockPanel.Dock="Top"
                                                 Content="{Binding AutoLoginLoc}"
                                                 HorizontalAlignment="Left"
                                                 Margin="0,14,0,0"
                                                 VerticalAlignment="Top"
                                                 x:Name="AutoLoginCheckBox"
                                                 IsChecked="{Binding IsAutoLogin}" />
-                                            <ComboBox DockPanel.Dock="Top" Margin="0,4,0,0" SelectedIndex="{Binding SdoLoginTypeIndex}">
+                                            <ComboBox Margin="0,4,0,0" SelectedIndex="{Binding SdoLoginTypeIndex}">
                                                 <ComboBoxItem>密码登录</ComboBoxItem>
                                                 <ComboBoxItem>叨鱼扫码</ComboBoxItem>
                                             </ComboBox>
-                                            <ComboBox DockPanel.Dock="Top" Margin="0,4,0,0" ItemsSource="{Binding SdoAreas}"
+                                            <ComboBox Margin="0,4,0,0" ItemsSource="{Binding SdoAreas}"
                                                       DisplayMemberPath="AreaName" SelectedValuePath="Areaid"
                                                       SelectedValue="{Binding SdoAreaId}" materialDesign:HintAssist.Hint="登录大区" />
-                                            <CheckBox DockPanel.Dock="Top" Margin="0,4,0,0" Content="保存密码" IsChecked="{Binding SaveSdoPassword}" />
-                                            <CheckBox DockPanel.Dock="Top" Margin="0,4,0,0" Content="快速登录" IsChecked="{Binding IsFastLogin}"
+                                            <CheckBox Margin="0,4,0,0" Content="保存密码" IsChecked="{Binding SaveSdoPassword}" />
+                                            <CheckBox Margin="0,4,0,0" Content="快速登录" IsChecked="{Binding IsFastLogin}"
                                                       ToolTip="保存登录密钥，下次优先快速登录；密钥失效时使用所选登录方式。" />
                                             <StackPanel Orientation="Horizontal"
                                                         HorizontalAlignment="Center"
-                                                        VerticalAlignment="Bottom"
-                                                        Width="160" Margin="0,0,0,0" DockPanel.Dock="Bottom">
+                                                        VerticalAlignment="Top"
+                                                        Width="160" Margin="0,18,0,0">
                                                 <Button
                                                     Content="{Binding LoginLoc}"
                                                     Command="{Binding Path=StartLoginCommand}"
@@ -346,7 +345,7 @@
                                                     </StackPanel>
                                                 </Button>
                                             </StackPanel>
-                                        </DockPanel>
+                                        </StackPanel>
 
                                     </materialDesign:TransitionerSlide>
 
