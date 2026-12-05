@@ -777,7 +777,7 @@ namespace XIVLauncher.Windows.ViewModel
             if (mutex.IsOwned)
             {
                 Debug.Assert(loginResult.PendingPatches != null, "loginResult.PendingPatches != null");
-                Debug.Assert(loginResult.PendingPatches.Length != 0, "loginResult.PendingPatches.Length != 0");
+                Debug.Assert(loginResult.SdoArea != null || loginResult.PendingPatches.Length != 0, "loginResult.PendingPatches.Length != 0");
 
                 Log.Information("STARTING REPAIR");
 

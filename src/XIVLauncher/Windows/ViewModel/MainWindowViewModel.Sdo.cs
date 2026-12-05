@@ -62,24 +62,52 @@ internal partial class MainWindowViewModel
 
     private async Task LoginSdo(string username, string password, bool doingAutoLogin, AfterLoginAction action)
     {
-        if (action is AfterLoginAction.UpdateOnly or AfterLoginAction.Repair)
+        if (App.Settings.GamePath == null || !Directory.Exists(Path.Combine(App.Settings.GamePath.FullName, "game")))
         {
-            CustomMessageBox.Show("国服补丁与修复模块尚未迁移，请先使用官方启动器更新或修复游戏。", "国服更新", parentWindow: _window);
-            return;
-        }
-        if (App.Settings.GamePath == null || !File.Exists(Path.Combine(App.Settings.GamePath.FullName, "game", "ffxiv_dx11.exe")))
-        {
-            CustomMessageBox.Show("请选择已安装并更新完成的国服游戏目录（包含 game 和 boot 的目录）。", "盛趣登录", parentWindow: _window);
+            CustomMessageBox.Show("请选择国服游戏目录，目录中应包含 game 文件夹。", "国服游戏", parentWindow: _window);
             return;
         }
 
-        using var cancellation = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        using var cancellation = new CancellationTokenSource();
         sdoCancellation = cancellation;
         try
         {
             if (SdoAreas.Count == 0) await LoadSdoAreas(cancellation.Token);
             var area = await _window.Dispatcher.InvokeAsync(() => SdoAreas.FirstOrDefault(a => a.Areaid == SdoAreaId));
             if (area == null) throw new InvalidOperationException("请选择要登录的大区。");
+            App.Settings.PatchPath ??= new DirectoryInfo(Path.Combine(Paths.RoamingPath, "patches"));
+            if (action == AfterLoginAction.Repair)
+            {
+                if (CustomMessageBox.Show("修复将校验国服游戏文件，并从官方 CDN 下载缺失或损坏的文件。游戏模组可能被覆盖。\n是否继续？",
+                        "国服修复", MessageBoxButton.YesNo, MessageBoxImage.Question, parentWindow: _window) != MessageBoxResult.Yes)
+                    return;
+                var repairResult = new Launcher.LoginResult
+                {
+                    State = Launcher.LoginState.NeedsPatchGame, SdoArea = area,
+                    OauthLogin = new Launcher.OauthLoginResult { MaxExpansion = Launcher.SdoMaxExpansion }
+                };
+                if (!await RepairGame(repairResult).ConfigureAwait(false)) return;
+                Activate();
+                action = AfterLoginAction.Start;
+            }
+            var update = await Launcher.CheckGameUpdate(area, App.Settings.GamePath, cancellation.Token).ConfigureAwait(false);
+            if (update.State == Launcher.LoginState.NeedsPatchBoot)
+                throw new InvalidOperationException("盛趣要求更新或修复官方启动器文件，请先运行官方启动器，再重试。");
+            if (update.State == Launcher.LoginState.NeedsPatchGame)
+            {
+                if ((App.Settings.AskBeforePatchInstall ?? true) && CustomMessageBox.Show("发现国服游戏更新，是否下载并安装？",
+                        "国服更新", MessageBoxButton.YesNo, MessageBoxImage.Question, parentWindow: _window) != MessageBoxResult.Yes)
+                    return;
+                if (!await InstallGamePatch(update).ConfigureAwait(false)) return;
+                Activate();
+            }
+            if (action == AfterLoginAction.UpdateOnly)
+            {
+                CustomMessageBox.Show("国服游戏已更新到最新版本。", "国服更新", parentWindow: _window);
+                return;
+            }
+            cancellation.Token.ThrowIfCancellationRequested();
+            cancellation.CancelAfter(TimeSpan.FromMinutes(5));
             using var client = new SdoLoginClient();
             username = username?.Trim() ?? "";
             var saved = AccountManager.Accounts.FirstOrDefault(a => string.Equals(a.UserName, username, StringComparison.OrdinalIgnoreCase));
@@ -143,7 +171,7 @@ internal partial class MainWindowViewModel
                 State = Launcher.LoginState.Ok,
                 SdoSession = session,
                 SdoArea = area,
-                OauthLogin = new Launcher.OauthLoginResult { SessionId = session.SessionId, Playable = true, TermsAccepted = true, MaxExpansion = 5 }
+                OauthLogin = new Launcher.OauthLoginResult { SessionId = session.SessionId, Playable = true, TermsAccepted = true, MaxExpansion = Launcher.SdoMaxExpansion }
             };
             if (await TryProcessLoginResult(result, false, action).ConfigureAwait(false) && (App.Settings.ExitLauncherAfterGameExit ?? true))
                 Environment.Exit(0);
@@ -155,8 +183,10 @@ internal partial class MainWindowViewModel
         catch (Exception ex)
         {
             // Avoid exception details/stack traces containing CAS request URLs and login secrets.
-            var message = ex is SdoLoginException or InvalidOperationException or InvalidDataException
-                ? ex.Message : "无法完成盛趣登录，请检查网络连接后重试。";
+            var message = ex is Common.Game.Exceptions.InvalidVersionFilesException
+                ? "国服版本文件损坏，请使用登录菜单中的修复功能。"
+                : ex is SdoLoginException or InvalidOperationException or InvalidDataException
+                    ? ex.Message : "无法完成国服更新或登录，请检查网络连接后重试。";
             CustomMessageBox.Show(message, "盛趣登录", parentWindow: _window);
         }
         finally { sdoCancellation = null; }

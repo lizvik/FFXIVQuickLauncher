@@ -16,6 +16,7 @@ public sealed class SdoArea
     public string AreaLobby { get; set; } = "";
     public string AreaGm { get; set; } = "";
     public string AreaConfigUpload { get; set; } = "";
+    public string AreaPatch { get; set; } = "";
 
     public static async Task<SdoArea[]> Get(HttpClient client, CancellationToken token)
     {

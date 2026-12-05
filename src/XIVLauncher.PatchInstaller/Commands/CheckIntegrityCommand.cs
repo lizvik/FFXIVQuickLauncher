@@ -80,7 +80,8 @@ public class CheckIntegrityCommand
         }
         else
         {
-            icr = JsonConvert.DeserializeObject<IntegrityCheck.IntegrityCheckData>(this.integrityFilePath);
+            icr = JsonConvert.DeserializeObject<IntegrityCheck.IntegrityCheckData>(await File.ReadAllTextAsync(this.integrityFilePath, cancellationToken))
+                ?? throw new InvalidDataException("Invalid integrity file.");
         }
 
         var fileCounter = 0;
@@ -91,18 +92,19 @@ public class CheckIntegrityCommand
                            : icr.Hashes;
 
         await foreach (var (path, calculatedHash, exception) in RunThreadLimited(
-                           hashList.Keys.Select(this.CreateValidateFileTask),
+                           hashList.Keys.Select(path => this.CreateValidateFileTask(path, icr.Sizes)),
                            this.threadCount,
                            cancellationToken))
         {
             var expectedHash = hashList[path];
 
             fileCounter++;
-            matchCounter += expectedHash == calculatedHash ? 1 : 0;
+            var matches = exception == null && string.Equals(expectedHash, calculatedHash, StringComparison.OrdinalIgnoreCase);
+            matchCounter += matches ? 1 : 0;
 
             if (exception is not null)
                 Log.Warning("[{counter}/{max}] {path}: {excType}: {excMsg}", fileCounter, hashList.Count, path, exception.GetType(), exception.Message);
-            else if (expectedHash != calculatedHash)
+            else if (!matches)
                 Log.Warning("[{counter}/{max}] {path}: Hashes do not match.", fileCounter, hashList.Count, path);
             else
                 Log.Information("[{counter}/{max}] {path}: Verified.", fileCounter, hashList.Count, path);
@@ -113,7 +115,7 @@ public class CheckIntegrityCommand
         return fileCounter - matchCounter;
     }
 
-    private Func<CancellationToken, Task<(string Path, string? Hash, Exception? Exception)>> CreateValidateFileTask(string path)
+    private Func<CancellationToken, Task<(string Path, string? Hash, Exception? Exception)>> CreateValidateFileTask(string path, Dictionary<string, ulong>? sizes)
     {
         return ct => Task.Run(async () =>
         {
@@ -124,8 +126,10 @@ public class CheckIntegrityCommand
             try
             {
                 ct.ThrowIfCancellationRequested();
-                using var stream = File.OpenRead($@"{this.gameRootPath}\{path}");
-                using var sha1 = SHA1.Create();
+                using var stream = File.OpenRead(SdoIntegrity.GetLocalPath(this.gameRootPath, path));
+                if (sizes != null && sizes.TryGetValue(path, out var size) && (ulong)stream.Length != size)
+                    throw new InvalidDataException("File size does not match the CN integrity manifest.");
+                using var sha1 = sizes != null ? (HashAlgorithm)MD5.Create() : SHA1.Create();
 
                 sha1.Initialize();
                 var remaining = stream.Length;
@@ -142,7 +146,7 @@ public class CheckIntegrityCommand
                 }
 
                 sha1.TransformFinalBlock([], 0, 0);
-                hash = string.Join(" ", sha1.Hash.Select(x => x.ToString("X2")));
+                hash = sizes != null ? Convert.ToHexString(sha1.Hash!) : string.Join(" ", sha1.Hash!.Select(x => x.ToString("X2")));
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {

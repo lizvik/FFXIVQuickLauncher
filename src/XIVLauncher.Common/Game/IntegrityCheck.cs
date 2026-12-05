@@ -14,7 +14,7 @@ namespace XIVLauncher.Common.Game
 {
     public static class IntegrityCheck
     {
-        public const string INTEGRITY_CHECK_BASE_URL = "https://goatcorp.github.io/integrity/";
+        public const string INTEGRITY_CHECK_BASE_URL = SdoIntegrity.ManifestUrl;
 
         private const string ExpansionDirPrefix = "ex";
 
@@ -23,6 +23,10 @@ namespace XIVLauncher.Common.Game
             public Dictionary<string, string> Hashes { get; set; } = null!;
             public string GameVersion { get; set; } = null!;
             public string LastGameVersion { get; set; } = null!;
+            public Dictionary<string, ulong>? Sizes { get; set; }
+            public string? BaseUrl { get; set; }
+            public string? DataVersion { get; set; }
+            public string? AppId { get; set; }
         }
 
         public class IntegrityCheckProgress
@@ -75,7 +79,7 @@ namespace XIVLauncher.Common.Game
                 reportBuilder.AppendLine($"Not installed: {Path.GetFileName(dir)}");
             }
 
-            await Task.Run(() =>
+            await Task.Run(async () =>
             {
                 foreach (var hashEntry in remoteIntegrity.Hashes)
                 {
@@ -84,8 +88,7 @@ namespace XIVLauncher.Common.Game
                     if (onlyIndex && (!relativePath.EndsWith(".index", StringComparison.Ordinal) && !relativePath.EndsWith(".index2", StringComparison.Ordinal)))
                         continue;
 
-                    if (cancellationToken.IsCancellationRequested)
-                        break;
+                    cancellationToken.ThrowIfCancellationRequested();
 
                     var normalized = NormalizePath(relativePath);
 
@@ -95,7 +98,7 @@ namespace XIVLauncher.Common.Game
                     }
 
                     // Combine with gamePath
-                    var fullPath = Path.Combine(gamePath.FullName, normalized);
+                    var fullPath = SdoIntegrity.GetLocalPath(gamePath.FullName, relativePath);
                     var fileInfo = new FileInfo(fullPath);
 
                     if (!fileInfo.Exists)
@@ -107,16 +110,17 @@ namespace XIVLauncher.Common.Game
 
                     try
                     {
-                        using (var sha1 = SHA1.Create())
+                        using (var sha1 = remoteIntegrity.Sizes != null ? (HashAlgorithm)MD5.Create() : SHA1.Create())
                         using (var stream = new BufferedStream(fileInfo.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite), 1200000))
                         {
-                            var hash = sha1.ComputeHash(stream);
-                            var localHash = BitConverter.ToString(hash).Replace('-', ' ');
+                            var hash = await sha1.ComputeHashAsync(stream, cancellationToken).ConfigureAwait(false);
+                            var localHash = remoteIntegrity.Sizes != null ? Convert.ToHexString(hash) : BitConverter.ToString(hash).Replace('-', ' ');
 
                             // report progress on the calling thread
                             progress?.Report(new IntegrityCheckProgress { CurrentFile = relativePath });
 
-                            if (!string.Equals(localHash, hashEntry.Value, StringComparison.Ordinal))
+                            if (!string.Equals(localHash, hashEntry.Value, StringComparison.OrdinalIgnoreCase) ||
+                                (remoteIntegrity.Sizes != null && remoteIntegrity.Sizes.TryGetValue(relativePath, out var size) && (ulong)fileInfo.Length != size))
                             {
                                 reportBuilder.AppendLine($"Mismatch: {relativePath}");
                                 failed = true;
@@ -169,12 +173,10 @@ namespace XIVLauncher.Common.Game
 
         public static async Task<IntegrityCheckData> DownloadIntegrityCheckForVersion(HttpClient client, string gameVersion, CancellationToken cancellationToken = default)
         {
-            using var request = new HttpRequestMessage(HttpMethod.Get, INTEGRITY_CHECK_BASE_URL + gameVersion + ".json");
-            using var response = await client.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
-
-            var result = JsonSerializer.Deserialize<IntegrityCheckData>(await response.Content.ReadAsStringAsync(cancellationToken));
-            return result ?? throw new InvalidOperationException("Failed to deserialize integrity JSON");
+            var result = await SdoIntegrity.Download(client, cancellationToken);
+            if (result.GameVersion != gameVersion)
+                throw new HttpRequestException("国服校验清单与本地游戏版本不一致，请先更新游戏。", null, HttpStatusCode.NotFound);
+            return result;
         }
 
         public static IntegrityCheckData GenerateIntegrityReport(

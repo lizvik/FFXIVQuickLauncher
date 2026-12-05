@@ -54,7 +54,7 @@ namespace XIVLauncher.Windows
 
                 if (!GameHelpers.PathHasExistingInstall(GamePathEntry.Text))
                 {
-                    CustomMessageBox.Show("请选择已安装并更新完成的国服游戏目录。当前版本尚未接入国服补丁安装，请先使用官方启动器安装游戏。", "游戏目录",
+                    CustomMessageBox.Show("请选择国服游戏目录，目录中应包含 game 和 boot 文件夹。", "游戏目录",
                         MessageBoxButton.OK, MessageBoxImage.Information, parentWindow: this);
                     return;
                 }

@@ -23,7 +23,7 @@ namespace XIVLauncher.Common.Game.Patch.PatchList
             var name = this.Deconstruct().Groups[3].Captures[0].Value;
 
             // The URL doesn't have the "ffxiv" part for ffxiv repo. Let's fake it for readability.
-            return name == "4e9a232b" ? "ffxiv" : name;
+            return name is "4e9a232b" or "c38effbc" ? "ffxiv" : name;
         }
 
         public Repository GetRepo()

@@ -19,7 +19,7 @@ using XIVLauncher.Common.Util;
 
 namespace XIVLauncher.Common.Game.Patch
 {
-    public class PatchVerifier : IDisposable
+    public partial class PatchVerifier : IDisposable
     {
         private const string REPAIR_RECYCLER_DIRECTORY = "repair_recycler";
 
@@ -163,7 +163,7 @@ namespace XIVLauncher.Common.Game.Patch
 
         public void Start()
         {
-            Debug.Assert(_patchSources.Count != 0);
+            Debug.Assert(_currentLoginResult.SdoArea != null || _patchSources.Count != 0);
             Debug.Assert(_verificationTask == null || _verificationTask.IsCompleted);
 
             _cancellationTokenSource = new();
@@ -180,7 +180,7 @@ namespace XIVLauncher.Common.Game.Patch
             CurrentMetaInstallState = IndexedZiPatchInstaller.InstallTaskState.NotStarted;
             LastException = null;
 
-            _verificationTask = Task.Run(this.RunVerifier, _cancellationTokenSource.Token);
+            _verificationTask = Task.Run(_currentLoginResult.SdoArea != null ? this.RunSdoVerifier : this.RunVerifier);
         }
 
         public Task Cancel()

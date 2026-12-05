@@ -43,7 +43,10 @@ namespace XIVLauncher.Windows
             {
                 _timer.Enabled = IsVisible;
                 if (IsVisible)
+                {
+                    CancelButton.IsEnabled = true;
                     UpdateStatusDisplay();
+                }
             };
             Closed += (_, _) => _timer.Dispose();
         }
@@ -62,6 +65,8 @@ namespace XIVLauncher.Windows
 
         private void GameRepairProgressWindow_OnClosing(object sender, CancelEventArgs e)
         {
+            if (_verify.State is PatchVerifier.VerifyState.Done or PatchVerifier.VerifyState.Cancelled or PatchVerifier.VerifyState.Error)
+                return;
             e.Cancel = true;
 
             if (CancelButton.IsEnabled)
