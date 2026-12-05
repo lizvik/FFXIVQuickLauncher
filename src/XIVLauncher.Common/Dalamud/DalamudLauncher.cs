@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using Serilog;
@@ -44,7 +44,7 @@ namespace XIVLauncher.Common.Dalamud
             this.troubleshootingData = troubleshootingData;
         }
 
-        public const string REMOTE_BASE = "https://aonyx.ffxiv.wang/Dalamud/Release/VersionInfo?track=";
+        public const string REMOTE_VERSION_INFO_URL = "https://github.com/lizvik/Dalamud/releases/latest/download/version.json";
 
         public DalamudInstallState HoldForUpdate(DirectoryInfo gamePath)
         {

@@ -306,12 +306,9 @@ namespace XIVLauncher.Common.Dalamud
             return Repository.Ffxiv.GetVer(gamePath) == info.SupportedGameVer;
         }
 
-        private static string GetBetaTrackName(string betaKind) =>
-            string.IsNullOrEmpty(betaKind) ? "staging" : betaKind;
-
         private async Task<(DalamudVersionInfo? release, DalamudVersionInfo? staging)> GetVersionInfo(string? betaKind, string? betaKey)
         {
-            using var message = new HttpRequestMessage(HttpMethod.Get, DalamudLauncher.REMOTE_BASE + $"release&bucket={this.RolloutBucket}");
+            using var message = new HttpRequestMessage(HttpMethod.Get, DalamudLauncher.REMOTE_VERSION_INFO_URL);
             message.Headers.CacheControl = new CacheControlHeaderValue
             {
                 NoCache = true
@@ -320,25 +317,8 @@ namespace XIVLauncher.Common.Dalamud
             using var versionInfoResponse = await this.client.SendAsync(message).ConfigureAwait(false);
             versionInfoResponse.EnsureSuccessStatusCode();
 
-            var versionInfoRelease = JsonConvert.DeserializeObject<DalamudVersionInfo>(await versionInfoResponse.Content.ReadAsStringAsync());
-
-            DalamudVersionInfo? versionInfoStaging = null;
-
-            if (!string.IsNullOrEmpty(betaKey) && !string.IsNullOrEmpty(betaKind))
-            {
-                using var versionInfoJsonStaging = await this.client.GetAsync(DalamudLauncher.REMOTE_BASE + GetBetaTrackName(betaKind)).ConfigureAwait(false);
-
-                if (versionInfoJsonStaging.IsSuccessStatusCode)
-                {
-                    versionInfoStaging = JsonConvert.DeserializeObject<DalamudVersionInfo>(await versionInfoJsonStaging.Content.ReadAsStringAsync().ConfigureAwait(false));
-                }
-                else if (versionInfoJsonStaging.StatusCode != HttpStatusCode.BadRequest)
-                {
-                    Log.Warning("[DUPDATE] Could not get version info for track {Track}: {StatusCode}", GetBetaTrackName(betaKind), versionInfoJsonStaging.StatusCode);
-                }
-            }
-
-            return (versionInfoRelease, versionInfoStaging);
+            var versionInfoRelease = JsonConvert.DeserializeObject<DalamudVersionInfo>(await versionInfoResponse.Content.ReadAsStringAsync().ConfigureAwait(false));
+            return (versionInfoRelease, null);
         }
 
         private async Task UpdateDalamud(string? betaKind, string? betaKey)
@@ -734,7 +714,7 @@ namespace XIVLauncher.Common.Dalamud
 
                 try
                 {
-                    runtimeHashes = await this.client.GetStringAsync($"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/Hashes/{version}").ConfigureAwait(false);
+                    runtimeHashes = await this.client.GetStringAsync($"https://kamori.goats.dev/Dalamud/Release/Runtime/Hashes/{version}").ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -790,8 +770,8 @@ namespace XIVLauncher.Common.Dalamud
             // Wait for it to be gone, thanks Windows
             await Task.Delay(1000).ConfigureAwait(false);
 
-            var dotnetUrl = $"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/DotNet/{version}";
-            var desktopUrl = $"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/WindowsDesktop/{version}";
+            var dotnetUrl = $"https://builds.dotnet.microsoft.com/dotnet/Runtime/{version}/dotnet-runtime-{version}-win-x64.zip";
+            var desktopUrl = $"https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/{version}/windowsdesktop-runtime-{version}-win-x64.zip";
 
             var downloadPath = PlatformHelpers.GetTempFileName();
 
