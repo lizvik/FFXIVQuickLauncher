@@ -88,7 +88,7 @@ namespace XIVLauncher
             public bool SquirrelFirstRun { get; set; }
         }
 
-        public const string REPO_URL = "https://github.com/goatcorp/FFXIVQuickLauncher";
+        public const string REPO_URL = "https://github.com/lizvik/FFXIVQuickLauncher";
 
         public static ILauncherSettingsV3 Settings;
         public static WindowsSteam Steam;

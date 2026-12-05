@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Media;
 using System.Net.Http;
 using System.Threading.Tasks;
@@ -19,30 +19,19 @@ namespace XIVLauncher.Windows
     public partial class ChangelogWindow : Window
     {
         private readonly bool _prerelease;
-        private const string META_URL = "https://kamori.goats.dev/Proxy/Meta";
+        private string _preloadedChangelog;
+        private const string LATEST_RELEASE_API_URL = "https://api.github.com/repos/lizvik/FFXIVQuickLauncher/releases/latest";
 
-        public class VersionMeta
+        private sealed class GitHubReleaseDto
         {
-            [JsonProperty("version")]
-            public string Version { get; set; }
+            [JsonProperty("name")]
+            public string Name { get; set; }
 
-            [JsonProperty("url")]
-            public string Url { get; set; }
+            [JsonProperty("tag_name")]
+            public string TagName { get; set; }
 
-            [JsonProperty("changelog")]
-            public string Changelog { get; set; }
-
-            [JsonProperty("when")]
-            public DateTime When { get; set; }
-        }
-
-        public class ReleaseMeta
-        {
-            [JsonProperty("releaseVersion")]
-            public VersionMeta ReleaseVersion { get; set; }
-
-            [JsonProperty("prereleaseVersion")]
-            public VersionMeta PrereleaseVersion { get; set; }
+            [JsonProperty("body")]
+            public string Body { get; set; }
         }
 
         private ChangeLogWindowViewModel Model => this.DataContext as ChangeLogWindowViewModel;
@@ -70,6 +59,15 @@ namespace XIVLauncher.Windows
             UpdateNotice.Text = string.Format(Model.UpdateNoticeLoc, version);
         }
 
+        public void SetChangelogText(string text)
+        {
+            _preloadedChangelog = text;
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                ChangeLogViewer.Document = BuildFlowDocumentFromPlainText(text);
+            }
+        }
+
         private void CloseButton_Click(object sender, RoutedEventArgs e)
         {
             Close();
@@ -92,6 +90,12 @@ namespace XIVLauncher.Windows
 
         private void LoadChangelog()
         {
+            if (!string.IsNullOrWhiteSpace(_preloadedChangelog))
+            {
+                ChangeLogViewer.Document = BuildFlowDocumentFromPlainText(_preloadedChangelog);
+                return;
+            }
+
             var _ = Task.Run(() => this.FetchChangelogAsync(App.HttpClient));
         }
 
@@ -99,9 +103,19 @@ namespace XIVLauncher.Windows
         {
             try
             {
-                var response = JsonConvert.DeserializeObject<ReleaseMeta>(await client.GetStringAsync(META_URL));
+                using var request = new HttpRequestMessage(HttpMethod.Get, LATEST_RELEASE_API_URL);
+                request.Headers.UserAgent.ParseAdd("XIVLauncherCN/" + AppUtil.GetGitHash());
+                request.Headers.Accept.ParseAdd("application/vnd.github+json");
 
-                var text = _prerelease ? response.PrereleaseVersion?.Changelog : response.ReleaseVersion?.Changelog;
+                using var response = await client.SendAsync(request).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                var json = await response.Content.ReadAsStringAsync().ConfigureAwait(false);
+                var release = JsonConvert.DeserializeObject<GitHubReleaseDto>(json);
+                var text = string.IsNullOrWhiteSpace(release?.Body)
+                    ? $"{release?.Name ?? release?.TagName ?? "XIVLauncher CN"}"
+                    : release.Body;
+
                 Dispatcher.Invoke(() => ChangeLogViewer.Document = BuildFlowDocumentFromPlainText(text));
             }
             catch (Exception ex)

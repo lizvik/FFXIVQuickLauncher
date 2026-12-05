@@ -37,10 +37,39 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Compute release version
+        id: ver
+        shell: pwsh
+        run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          $semver = "7.1.${{ github.run_number }}"
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -match '^v?(\d+\.\d+\.\d+)$') {
+            $semver = $Matches[1]
+          }
+
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.tag_name }}' -ne '') {
+            $tag = '${{ inputs.tag_name }}'
+            if ($tag -match '^v?(\d+\.\d+\.\d+)$') {
+              $semver = $Matches[1]
+            }
+          } elseif ('${{ github.ref_type }}' -eq 'tag') {
+            $tag = '${{ github.ref_name }}'
+          } else {
+            $tag = "v$semver"
+          }
+
+          Write-Host "Computed version=$semver, tag=$tag, sha=$shortSha"
+          Write-Output "version=$semver" >> $env:GITHUB_OUTPUT
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Install Velopack CLI (vpk)
+        shell: pwsh
+        run: dotnet tool install -g vpk --version 0.0.1298
+
       - name: Publish XIVLauncher
         shell: pwsh
         run: |
-          dotnet publish src/XIVLauncher/XIVLauncher.csproj -c Release --self-contained -r win-x64 -o dist/publish -tl:off
+          dotnet publish src/XIVLauncher/XIVLauncher.csproj -c Release --self-contained -r win-x64 -p:Version=${{ steps.ver.outputs.version }} -o dist/publish -tl:off
 
       - name: Publish XIVLauncher.PatchInstaller
         shell: pwsh
@@ -51,27 +80,46 @@ jobs:
         shell: pwsh
         run: ./scripts/CreateHashList.ps1 ./dist/publish
 
-      - name: Package zip
-        id: pkg
+      - name: Package Velopack release and raw zip
         shell: pwsh
         run: |
-          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
-          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.tag_name }}' -ne '') {
-            $tag = '${{ inputs.tag_name }}'
-          } elseif ('${{ github.ref_type }}' -eq 'tag') {
-            $tag = '${{ github.ref_name }}'
-          } else {
-            $tag = "cn-$shortSha"
-          }
+          $version = '${{ steps.ver.outputs.version }}'
+          $notesFile = 'dist/release-notes.md'
+          New-Item -ItemType Directory -Force -Path dist/releases | Out-Null
+
+          $commitMsg = git log -1 --pretty=%B
+          @(
+            "## XIVLauncher CN v$version"
+            ""
+            "- Branch: ``cn``"
+            "- Commit: ``${{ github.sha }}``"
+            ""
+            "### Changes"
+            $commitMsg
+          ) | Set-Content -Path $notesFile -Encoding utf8
+
+          vpk pack `
+            -u XIVLauncherCN `
+            -v $version `
+            -p dist/publish `
+            -e XIVLauncher.exe `
+            -i src/XIVLauncher/Resources/dalamud_icon.ico `
+            --packTitle "XIVLauncher CN" `
+            --packAuthors "lizvik" `
+            --releaseNotes $notesFile `
+            --delta None `
+            -o dist/releases
 
           Compress-Archive -Path 'dist/publish/*' -DestinationPath 'dist/XIVLauncherCN-win-x64.zip' -Force
-          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+          Get-ChildItem dist/releases | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: xivlauncher-cn-win-x64
-          path: dist/XIVLauncherCN-win-x64.zip
+          path: |
+            dist/XIVLauncherCN-win-x64.zip
+            dist/releases/*
 
       - name: Publish GitHub Release
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
@@ -79,13 +127,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = '${{ steps.pkg.outputs.tag }}'
-          $title = "XIVLauncher CN ($tag)"
-          $notes = "Automated CN build of FFXIVQuickLauncher.`n- Branch: cn`n- Commit: ${{ github.sha }}"
+          $tag = '${{ steps.ver.outputs.tag }}'
+          $version = '${{ steps.ver.outputs.version }}'
+          $title = "XIVLauncher CN v$version"
+          $files = @(
+            'dist/XIVLauncherCN-win-x64.zip'
+          ) + (Get-ChildItem 'dist/releases' -File | ForEach-Object { $_.FullName })
+
           if (gh release view $tag 2>$null) { gh release delete $tag --yes }
-          gh release create $tag `
-            dist/XIVLauncherCN-win-x64.zip `
+          gh release create $tag @files `
             --title "$title" `
-            --notes "$notes" `
+            --notes-file dist/release-notes.md `
             --target "${{ github.sha }}" `
             --latest

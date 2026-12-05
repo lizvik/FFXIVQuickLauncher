@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
@@ -30,25 +30,17 @@ namespace XIVLauncher
     {
         public event Action<bool>? OnUpdateCheckFinished;
 
-#if DEV_SERVER
-        private const string LeaseMetaUrl = "http://localhost:5025/Launcher/GetLease";
-        private const string LeaseFileUrl = "http://localhost:5025/Launcher/GetFile";
-#else
-        private const string LeaseMetaUrl = "https://kamori.goats.dev/Launcher/GetLease";
-        private const string LeaseFileUrl = "https://kamori.goats.dev/Launcher/GetFile";
-#endif
-
-        private const string TrackRelease = "Release";
-        private const string TrackPrerelease = "Prerelease";
+        private const string ReleaseFeedBaseUrl = "https://github.com/lizvik/FFXIVQuickLauncher/releases/latest/download/";
+        private const string ReleasePageUrl = "https://github.com/lizvik/FFXIVQuickLauncher/releases/latest";
 
         private const int MaxTries = 3;
         private const int CopyBufferSize = 81920;
-        // shortcut: keep launcher updates disabled until an independent CN update source is ready.
-        internal static bool LauncherUpdatesEnabled => false;
+        internal static bool LauncherUpdatesEnabled => true;
 
-        private static readonly TimeSpan RetryBackoff = TimeSpan.FromSeconds(5);
-        private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(1);
-        private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan RetryBackoff = TimeSpan.FromSeconds(3);
+        private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+        private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(5);
+        private static readonly TimeSpan StallTimeout = TimeSpan.FromMinutes(2);
 
         public static Lease? UpdateLease { get; private set; }
 
@@ -95,48 +87,78 @@ namespace XIVLauncher
         }
 #pragma warning restore CS8618
 
-        private const string FakeUrlPrefix = "https://example.com/";
+        private sealed class ReleaseFeedDto
+        {
+            public List<ReleaseAssetDto>? Assets { get; set; }
+        }
 
-        private class FakeSquirrelFileDownloader : IFileDownloader
+        private sealed class ReleaseAssetDto
+        {
+            public string? PackageId { get; set; }
+            public string? Version { get; set; }
+            public string? Type { get; set; }
+            public string? FileName { get; set; }
+            public string? NotesMarkdown { get; set; }
+        }
+
+        private sealed class GitHubReleaseFileDownloader : IFileDownloader
         {
             private readonly HttpClient client;
-            private readonly Lease lease;
-            private readonly IReadOnlyDictionary<string, string> leaseHeaders;
 
-            public FakeSquirrelFileDownloader(HttpClient client, Lease lease, IReadOnlyDictionary<string, string> leaseHeaders)
+            public GitHubReleaseFileDownloader(HttpClient client)
             {
                 this.client = client;
-                this.lease = lease;
-                this.leaseHeaders = leaseHeaders;
             }
 
-            public async Task DownloadFile(string url, string targetFile, Action<int> progress, IDictionary<string, string>? headers = null, double timeout = 30, CancellationToken cancelToken = new CancellationToken())
+            private static string NormalizeUrl(string url)
             {
-                Log.Verbose("FakeSquirrel: DownloadFile from {Url} to {Target}", url, targetFile);
-
-                if (!url.StartsWith(FakeUrlPrefix, StringComparison.Ordinal))
+                if (url.StartsWith(ReleaseFeedBaseUrl, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new ArgumentException($"DownloadFile called for unknown url: {url}");
+                    var queryIndex = url.IndexOf('?');
+                    if (queryIndex >= 0)
+                        return url.Substring(0, queryIndex);
                 }
 
-                var fileNeeded = url.Substring(FakeUrlPrefix.Length);
-                var numBytes = await Retry(() => this.Download(fileNeeded, targetFile, cancelToken), cancelToken).ConfigureAwait(false);
-
-                Log.Verbose("FakeSquirrel: OK, downloaded {NumBytes}b for {File}", numBytes, fileNeeded);
+                return url;
             }
 
-            private async Task<long> Download(string fileNeeded, string targetFile, CancellationToken cancelToken)
+            private static HttpRequestMessage CreateRequest(string url, IDictionary<string, string>? headers)
             {
-                using var request = CreateLeaseRequest($"{LeaseFileUrl}/{fileNeeded}", this.leaseHeaders);
-                using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(false);
-                response.EnsureSuccessStatusCode();
-                using var contentStream = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
+                var request = new HttpRequestMessage(HttpMethod.Get, NormalizeUrl(url));
+                request.Headers.UserAgent.Add(new ProductInfoHeaderValue("XIVLauncherCN", AppUtil.GetGitHash()));
 
+                if (headers != null)
+                {
+                    foreach (var (key, value) in headers)
+                    {
+                        request.Headers.TryAddWithoutValidation(key, value);
+                    }
+                }
+
+                return request;
+            }
+
+            public async Task DownloadFile(string url, string targetFile, Action<int> progress, IDictionary<string, string>? headers = null, double timeout = 30, CancellationToken cancelToken = default)
+            {
+                Log.Verbose("Updates: DownloadFile from {Url} to {Target}", url, targetFile);
+                var numBytes = await Retry(() => this.DownloadFileCore(url, targetFile, progress, headers, cancelToken), cancelToken).ConfigureAwait(false);
+                Log.Verbose("Updates: OK, downloaded {NumBytes}b for {Target}", numBytes, targetFile);
+            }
+
+            private async Task<long> DownloadFileCore(string url, string targetFile, Action<int> progress, IDictionary<string, string>? headers, CancellationToken cancelToken)
+            {
+                using var request = CreateRequest(url, headers);
+                using var response = await this.client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancelToken).ConfigureAwait(false);
+                response.EnsureSuccessStatusCode();
+
+                var totalBytes = response.Content.Headers.ContentLength;
+                using var contentStream = await response.Content.ReadAsStreamAsync(cancelToken).ConfigureAwait(false);
                 using Stream fileStream = File.Open(targetFile, FileMode.Create);
 
                 using var stallCts = CancellationTokenSource.CreateLinkedTokenSource(cancelToken);
                 var buffer = new byte[CopyBufferSize];
                 long numBytes = 0;
+                var lastPct = -1;
 
                 while (true)
                 {
@@ -145,116 +167,50 @@ namespace XIVLauncher
 
                     if (read == 0)
                     {
+                        progress?.Invoke(100);
                         return numBytes;
                     }
 
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), cancelToken).ConfigureAwait(false);
                     numBytes += read;
+
+                    if (totalBytes is > 0)
+                    {
+                        var pct = (int)Math.Clamp(numBytes * 100 / totalBytes.Value, 0, 100);
+                        if (pct != lastPct)
+                        {
+                            lastPct = pct;
+                            progress?.Invoke(pct);
+                        }
+                    }
                 }
             }
 
-            public Task<byte[]> DownloadBytes(string url, IDictionary<string, string>? headers = null, double timeout = 30)
+            public async Task<byte[]> DownloadBytes(string url, IDictionary<string, string>? headers = null, double timeout = 30)
             {
-                Log.Verbose("FakeSquirrel: DownloadUrl from {Url}", url);
-                var fileNeeded = url[FakeUrlPrefix.Length..];
-
-                if (fileNeeded.StartsWith("RELEASES", StringComparison.Ordinal))
-                    return Task.FromResult(Encoding.UTF8.GetBytes(lease.ReleasesList));
-
-                if (fileNeeded.StartsWith("releases.win.json", StringComparison.Ordinal) && !string.IsNullOrEmpty(lease.ReleasesJson))
-                    return Task.FromResult(Encoding.UTF8.GetBytes(lease.ReleasesJson));
-
-                throw new ArgumentException($"DownloadUrl called for unknown file: {url}");
+                Log.Verbose("Updates: DownloadBytes from {Url}", url);
+                return await Retry(async () =>
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(timeout, RequestTimeout.TotalSeconds)));
+                    using var request = CreateRequest(url, headers);
+                    using var response = await this.client.SendAsync(request, cts.Token).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadAsByteArrayAsync(cts.Token).ConfigureAwait(false);
+                }, CancellationToken.None).ConfigureAwait(false);
             }
 
-            public Task<string> DownloadString(string url, IDictionary<string, string>? headers = null, double timeout = 30)
+            public async Task<string> DownloadString(string url, IDictionary<string, string>? headers = null, double timeout = 30)
             {
-                Log.Verbose("FakeSquirrel: DownloadUrl from {Url}", url);
-                var fileNeeded = url[FakeUrlPrefix.Length..];
-
-                if (fileNeeded.StartsWith("RELEASES", StringComparison.Ordinal))
-                    return Task.FromResult(lease.ReleasesList);
-
-                if (fileNeeded.StartsWith("releases.win.json", StringComparison.Ordinal) && !string.IsNullOrEmpty(lease.ReleasesJson))
-                    return Task.FromResult(lease.ReleasesJson);
-
-                throw new ArgumentException($"DownloadUrl called for unknown file: {url}");
+                Log.Verbose("Updates: DownloadString from {Url}", url);
+                return await Retry(async () =>
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Max(timeout, RequestTimeout.TotalSeconds)));
+                    using var request = CreateRequest(url, headers);
+                    using var response = await this.client.SendAsync(request, cts.Token).ConfigureAwait(false);
+                    response.EnsureSuccessStatusCode();
+                    return await response.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+                }, CancellationToken.None).ConfigureAwait(false);
             }
-        }
-
-        public class LeaseAcquisitionException : Exception
-        {
-            public LeaseAcquisitionException(string message)
-                : base($"Couldn't acquire lease: {message}")
-            {
-            }
-        }
-
-        private class UpdateResult(UpdateManager manager, Lease lease)
-        {
-            public UpdateManager Manager { get; private set; } = manager;
-            public Lease Lease { get; private set; } = lease;
-        }
-
-        private static async Task<UpdateResult> LeaseUpdateManager(HttpClient client, bool prerelease)
-        {
-            var leaseHeaders = new Dictionary<string, string>
-            {
-                ["X-XL-Track"] = prerelease ? TrackPrerelease : TrackRelease,
-                ["X-XL-LV"] = "0",
-                ["X-XL-HaveVersion"] = AppUtil.GetAssemblyVersion(),
-                ["X-XL-HaveAddon"] = App.Settings.InGameAddonEnabled ? "yes" : "no",
-                ["X-XL-FirstStart"] = App.Settings.VersionUpgradeLevel == 0 ? "yes" : "no",
-                ["X-XL-HaveWine"] = EnvironmentSettings.IsWine ? "yes" : "no",
-            };
-
-            var leaseJson = await Retry(() => GetLease(client, leaseHeaders), CancellationToken.None).ConfigureAwait(false);
-            var leaseData = JsonConvert.DeserializeObject<Lease>(leaseJson);
-
-            if (leaseData == null || !leaseData.Success)
-                throw new LeaseAcquisitionException(leaseData?.Message ?? "No lease data");
-
-            var fakeDownloader = new FakeSquirrelFileDownloader(client, leaseData, leaseHeaders);
-            var source = new SimpleWebSource(FakeUrlPrefix, fakeDownloader);
-
-            // Velopack bug: Delta updates are not reliable at the moment
-            // https://github.com/velopack/velopack/issues/751
-            var updateOptions = new UpdateOptions
-            {
-                MaximumDeltasBeforeFallback = -1,
-            };
-
-            var manager = new UpdateManager(source, updateOptions);
-
-            return new UpdateResult(manager, leaseData);
-        }
-
-        private static HttpRequestMessage CreateLeaseRequest(string url, IReadOnlyDictionary<string, string> leaseHeaders)
-        {
-            var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("XIVLauncher", AppUtil.GetGitHash()));
-
-            foreach (var (key, value) in leaseHeaders)
-            {
-                request.Headers.AddWithoutValidation(key, value);
-            }
-
-            return request;
-        }
-
-        private static async Task<string> GetLease(HttpClient client, IReadOnlyDictionary<string, string> leaseHeaders)
-        {
-            using var request = CreateLeaseRequest(LeaseMetaUrl, leaseHeaders);
-            using var response = await client.SendAsync(request).ConfigureAwait(false);
-            response.EnsureSuccessStatusCode();
-
-            if (response.Headers.TryGetValues("X-XL-Canary", out var values) &&
-                values.FirstOrDefault() == "yes")
-            {
-                Log.Information("Updates: Received canary track lease!");
-            }
-
-            return await response.Content.ReadAsStringAsync().ConfigureAwait(false);
         }
 
         private static async Task<T> Retry<T>(Func<Task<T>> action, CancellationToken cancelToken)
@@ -281,70 +237,141 @@ namespace XIVLauncher
             _ => false,
         };
 
-        public static async Task<ErrorNewsData?> GetErrorNews()
-        {
-            ErrorNewsData? newsData = null;
-
-            try
-            {
-                const string NEWS_URL = "https://gist.githubusercontent.com/goaaats/5968072474f79b066a60854d38b95280/raw/xl-news.txt";
-
-                using var client = new HttpClient();
-                client.Timeout = TimeSpan.FromSeconds(10);
-
-                var text = await client.GetStringAsync(NEWS_URL).ConfigureAwait(false);
-                newsData = JsonConvert.DeserializeObject<ErrorNewsData>(text);
-            }
-            catch (Exception newsEx)
-            {
-                Log.Error(newsEx, "Could not get error news");
-            }
-
-            return DateTimeOffset.UtcNow.ToUnixTimeSeconds() > newsData?.ShowUntil ? null : newsData;
-        }
+        public static Task<ErrorNewsData?> GetErrorNews() => Task.FromResult<ErrorNewsData?>(null);
 
         public static bool HaveFeatureFlag(LeaseFeatureFlags flag)
         {
             return UpdateLease != null && UpdateLease.Flags.HasFlag(flag);
         }
 
+        private static Version? ParseComparableVersion(string? rawVersion)
+        {
+            if (string.IsNullOrWhiteSpace(rawVersion))
+                return null;
+
+            var cleaned = rawVersion.Trim().TrimStart('v', 'V');
+            var dashIndex = cleaned.IndexOf('-');
+            if (dashIndex >= 0)
+                cleaned = cleaned.Substring(0, dashIndex);
+
+            var plusIndex = cleaned.IndexOf('+');
+            if (plusIndex >= 0)
+                cleaned = cleaned.Substring(0, plusIndex);
+
+            if (!Version.TryParse(cleaned, out var parsed))
+                return null;
+
+            return new Version(
+                Math.Max(parsed.Major, 0),
+                Math.Max(parsed.Minor, 0),
+                Math.Max(parsed.Build, 0),
+                Math.Max(parsed.Revision, 0));
+        }
+
+        private static async Task CheckUnpackagedUpdateAsync(GitHubReleaseFileDownloader downloader)
+        {
+            var feedJson = await downloader.DownloadString($"{ReleaseFeedBaseUrl}releases.win.json", timeout: RequestTimeout.TotalSeconds).ConfigureAwait(false);
+            var feed = JsonConvert.DeserializeObject<ReleaseFeedDto>(feedJson);
+            var assets = feed?.Assets;
+
+            if (assets == null || assets.Count == 0)
+            {
+                Log.Information("Updates: Release feed is empty.");
+                return;
+            }
+
+            Version? latestVersion = null;
+            string? latestVersionText = null;
+
+            foreach (var asset in assets)
+            {
+                if (!string.Equals(asset.Type, "Full", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var parsed = ParseComparableVersion(asset.Version);
+                if (parsed != null && (latestVersion == null || parsed > latestVersion))
+                {
+                    latestVersion = parsed;
+                    latestVersionText = asset.Version;
+                }
+            }
+
+            var currentRaw = AppUtil.GetAssemblyVersion();
+            var currentVersion = ParseComparableVersion(currentRaw);
+
+            if (latestVersion == null || currentVersion == null)
+            {
+                Log.Information("Updates: Could not compare versions (current={Current}, latest={Latest})", currentRaw, latestVersionText);
+                return;
+            }
+
+            if (latestVersion > currentVersion)
+            {
+                Log.Information("Updates: New XIVLauncher CN version {Latest} available (current: {Current}, unpackaged mode).", latestVersionText, currentRaw);
+
+                Application.Current?.Dispatcher.Invoke(() =>
+                {
+                    var result = CustomMessageBox.Show(
+                        $"检测到 XIVLauncher CN 新版本 v{latestVersionText}（当前版本 v{currentVersion.Major}.{currentVersion.Minor}.{currentVersion.Build}）。\n\n当前未使用安装包或便携自动更新包运行，无法原地自动更新。\n是否打开发布页面下载最新版本？（推荐使用 Setup 安装包或 Portable 便携包以支持自动更新）",
+                        "XIVLauncher CN - 发现新版本",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Information);
+
+                    if (result == MessageBoxResult.Yes)
+                    {
+                        PlatformHelpers.OpenBrowser(ReleasePageUrl);
+                    }
+                });
+            }
+            else
+            {
+                Log.Information("Updates: XIVLauncher CN (unpackaged) is up to date (current={Current}, latest={Latest}).", currentRaw, latestVersionText);
+            }
+        }
+
         public async Task Run(bool downloadPrerelease, ChangelogWindow? changelogWindow)
         {
+            if (!LauncherUpdatesEnabled)
+            {
+                Log.Information("Launcher updates are disabled.");
+                OnUpdateCheckFinished?.Invoke(true);
+                return;
+            }
+
             try
             {
-                using var client = new HttpClient(new SocketsHttpHandler()
+                using var client = new HttpClient(new SocketsHttpHandler
                 {
-                    ConnectCallback = new HappyEyeballsCallback().ConnectCallback
+                    AutomaticDecompression = DecompressionMethods.All,
+                    ConnectCallback = new HappyEyeballsCallback().ConnectCallback,
                 })
                 {
-                    Timeout = RequestTimeout,
+                    Timeout = DownloadTimeout,
                 };
 
-                var updateResult = await LeaseUpdateManager(client, downloadPrerelease).ConfigureAwait(false);
-                UpdateLease = updateResult.Lease;
+                var downloader = new GitHubReleaseFileDownloader(client);
+                var source = new SimpleWebSource(ReleaseFeedBaseUrl, downloader, RequestTimeout.TotalSeconds);
 
-                // Log feature flags
-                try
+                // Velopack bug: Delta updates are not reliable at the moment
+                // https://github.com/velopack/velopack/issues/751
+                var updateOptions = new UpdateOptions
                 {
-                    var flags = string.Join(", ", Enum.GetValues(typeof(LeaseFeatureFlags))
-                        .Cast<LeaseFeatureFlags>()
-                        .Where(f => UpdateLease.Flags.HasFlag(f))
-                        .Select(f => f.ToString()));
+                    MaximumDeltasBeforeFallback = -1,
+                };
 
-                    Log.Information("Feature flags: {Flags}", flags);
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Could not log feature flags");
-                }
+                var updateManager = new UpdateManager(source, updateOptions);
 
-                var updateManager = updateResult.Manager;
-                if (!LauncherUpdatesEnabled)
+                if (!updateManager.IsInstalled)
                 {
-                    Log.Information("Launcher updates are disabled until the CN update source is ready.");
+                    Log.Information("Updates: Running in unpackaged mode, checking GitHub Release feed for newer versions...");
+                    await CheckUnpackagedUpdateAsync(downloader).ConfigureAwait(false);
                     OnUpdateCheckFinished?.Invoke(true);
                     return;
                 }
+
+                Log.Information("Updates: Checking for updates from {FeedUrl} (current: {Version}, portable: {Portable})...",
+                    ReleaseFeedBaseUrl, updateManager.CurrentVersion, updateManager.IsPortable);
+
                 var updateInfo = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
 
                 if (updateInfo != null)
@@ -376,6 +403,11 @@ namespace XIVLauncher
                         changelogWindow.Dispatcher.Invoke(() =>
                         {
                             changelogWindow.UpdateVersion(updateInfo.TargetFullRelease.Version.ToString());
+                            if (!string.IsNullOrWhiteSpace(updateInfo.TargetFullRelease.NotesMarkdown))
+                            {
+                                changelogWindow.SetChangelogText(updateInfo.TargetFullRelease.NotesMarkdown);
+                            }
+
                             changelogWindow.Show();
                             changelogWindow.Closed += (_, _) =>
                             {
@@ -394,6 +426,7 @@ namespace XIVLauncher
                 }
                 else
                 {
+                    Log.Information("Updates: XIVLauncher CN is up to date ({Version}).", updateManager.CurrentVersion);
                     OnUpdateCheckFinished?.Invoke(true);
                 }
             }
@@ -409,25 +442,8 @@ namespace XIVLauncher
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Update failed");
-                var newsData = await GetErrorNews().ConfigureAwait(false);
-
-                if (newsData != null && !string.IsNullOrEmpty(newsData.Message))
-                {
-                    CustomMessageBox.Show(newsData.Message,
-                        "XIVLauncher",
-                        MessageBoxButton.OK,
-                        newsData.IsError ? MessageBoxImage.Error : MessageBoxImage.Asterisk, showOfficialLauncher: true);
-                }
-                else
-                {
-                    CustomMessageBox.Show(Loc.Localize("updatefailureerror", "XIVLauncher failed to check for updates. This may be caused by internet connectivity issues. Wait a few minutes and try again.\nTry using a VPN if you aren't already or disabling your VPN if you currently are on one. You may also have to exclude XIVLauncher from your antivirus.\nIf this continues to fail after several minutes, please check out the FAQ."),
-                        "XIVLauncher",
-                        MessageBoxButton.OK,
-                        MessageBoxImage.Error, showOfficialLauncher: true);
-                }
-
-                Environment.Exit(1);
+                Log.Warning(ex, "Updates: Could not check for updates from {FeedUrl}, continuing startup", ReleaseFeedBaseUrl);
+                OnUpdateCheckFinished?.Invoke(true);
             }
         }
 

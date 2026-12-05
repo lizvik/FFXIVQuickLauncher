@@ -75,13 +75,10 @@ namespace XIVLauncher.Windows.ViewModel
 
             var frontierUrl = Updates.UpdateLease?.FrontierUrl;
 
-            if (string.IsNullOrEmpty(frontierUrl) && AppUtil.IsDisableUpdates)
+            if (string.IsNullOrEmpty(frontierUrl))
             {
-                frontierUrl = DebugHelpers.GetFrontierUrlForDebugAsync(App.HttpClient).GetAwaiter().GetResult();
+                frontierUrl = "https://launcher.finalfantasyxiv.com/v650/index.html?rc_lang={0}&time={1}";
             }
-
-            if (frontierUrl == null)
-                throw new InvalidOperationException("Could not determine Frontier URL for launcher.");
 
             Launcher = App.GlobalSteamTicket == null
                 ? new(App.Steam, App.UniqueIdCache, frontierUrl, App.Settings.AcceptLanguage)
