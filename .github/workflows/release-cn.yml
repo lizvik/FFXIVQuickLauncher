@@ -1,0 +1,91 @@
+name: Build and Release XIVLauncher (CN)
+
+on:
+  push:
+    branches: [cn]
+    tags: ['cn-*']
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish GitHub Release (XIVLauncherCN-win-x64.zip)'
+        type: boolean
+        default: true
+      tag_name:
+        description: 'Optional release tag (defaults to cn-<shortsha>)'
+        type: string
+        required: false
+
+concurrency:
+  group: release_xl_cn_${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    name: Build XIVLauncher CN (win-x64)
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish XIVLauncher
+        shell: pwsh
+        run: |
+          dotnet publish src/XIVLauncher/XIVLauncher.csproj -c Release --self-contained -r win-x64 -o dist/publish -tl:off
+
+      - name: Publish XIVLauncher.PatchInstaller
+        shell: pwsh
+        run: |
+          dotnet publish src/XIVLauncher.PatchInstaller/XIVLauncher.PatchInstaller.csproj -c Release --self-contained -r win-x64 -o dist/publish/patcher -tl:off
+
+      - name: Generate hashes.json
+        shell: pwsh
+        run: ./scripts/CreateHashList.ps1 ./dist/publish
+
+      - name: Package zip
+        id: pkg
+        shell: pwsh
+        run: |
+          $shortSha = $env:GITHUB_SHA.Substring(0, 7)
+          if ('${{ github.event_name }}' -eq 'workflow_dispatch' -and '${{ inputs.tag_name }}' -ne '') {
+            $tag = '${{ inputs.tag_name }}'
+          } elseif ('${{ github.ref_type }}' -eq 'tag') {
+            $tag = '${{ github.ref_name }}'
+          } else {
+            $tag = "cn-$shortSha"
+          }
+
+          Compress-Archive -Path 'dist/publish/*' -DestinationPath 'dist/XIVLauncherCN-win-x64.zip' -Force
+          Write-Output "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xivlauncher-cn-win-x64
+          path: dist/XIVLauncherCN-win-x64.zip
+
+      - name: Publish GitHub Release
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publish_release }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ steps.pkg.outputs.tag }}'
+          $title = "XIVLauncher CN ($tag)"
+          $notes = "Automated CN build of FFXIVQuickLauncher.`n- Branch: cn`n- Commit: ${{ github.sha }}"
+          if (gh release view $tag 2>$null) { gh release delete $tag --yes }
+          gh release create $tag `
+            dist/XIVLauncherCN-win-x64.zip `
+            --title "$title" `
+            --notes "$notes" `
+            --target "${{ github.sha }}" `
+            --latest
