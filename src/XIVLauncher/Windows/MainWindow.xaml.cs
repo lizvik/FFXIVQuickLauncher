@@ -95,7 +95,7 @@ namespace XIVLauncher.Windows
                 }
             };
 
-            Title += " " + AppUtil.GetGitHash();
+            Title += " v" + AppUtil.GetDisplayVersion();
 
             if (AppUtil.IsDisableUpdates)
             {

@@ -46,6 +46,26 @@ namespace XIVLauncher
             return fvi.FileVersion;
         }
 
+        public static string GetDisplayVersion()
+        {
+            var asm = typeof(AppUtil).Assembly;
+            var infoVersion = asm.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(infoVersion))
+            {
+                var plusIndex = infoVersion.IndexOf('+');
+                if (plusIndex > 0)
+                    infoVersion = infoVersion[..plusIndex];
+
+                return infoVersion.TrimStart('v', 'V');
+            }
+
+            var fileVersion = GetAssemblyVersion();
+            if (Version.TryParse(fileVersion, out var parsed) && parsed.Revision == 0)
+                return parsed.ToString(3);
+
+            return fileVersion;
+        }
+
         public static string GetFromResources(string resourceName)
         {
             var asm = typeof(AppUtil).Assembly;
