@@ -29,6 +29,7 @@
     <Resource Remove="Resources\aria2c-xl.exe" />
     <Resource Remove="Resources\CHANGELOG.txt" />
     <Resource Remove="Resources\COPYING.aria2" />
+    <Resource Remove="Resources\COPYING.FfxivArgLauncher" />
     <Resource Remove="Resources\LICENSE.txt" />
   </ItemGroup>
 
@@ -37,6 +38,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Resources\CHANGELOG.txt">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="Resources\COPYING.FfxivArgLauncher">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="Resources\COPYING.aria2">

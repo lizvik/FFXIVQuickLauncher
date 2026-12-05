@@ -43,6 +43,9 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.Win32.Registry" />
+        <PackageReference Include="Iced" />
+        <PackageReference Include="Reloaded.Memory.Buffers" />
+        <PackageReference Include="Reloaded.Memory.Sigscan" />
 
         <PackageReference Include="goaaats.Steamworks" />
         <PackageReference Include="PInvoke.Kernel32" />

@@ -999,7 +999,7 @@ namespace XIVLauncher.Windows.ViewModel
                 }
             }
 
-            var gameRunner = new WindowsGameRunner(dalamudLauncher, dalamudOk);
+            var gameRunner = new WindowsGameRunner(dalamudLauncher, dalamudOk, loginResult.SdoSession != null);
 
             // We won't do any sanity checks here anymore, since that should be handled in StartLogin
             var launched = loginResult.SdoSession != null
