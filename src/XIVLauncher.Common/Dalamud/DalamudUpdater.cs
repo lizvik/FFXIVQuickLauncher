@@ -626,19 +626,42 @@ namespace XIVLauncher.Common.Dalamud
         internal static void ExtractDalamudArchive(string archivePath, string targetDirectory)
         {
             using var archive = SharpCompress.Archives.ArchiveFactory.OpenArchive(archivePath);
-            using var reader = archive.ExtractAllEntries();
             var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
-            while (reader.MoveToNextEntry())
+
+            static string ResolveDestination(string rootPath, string? entryKey)
             {
-                var entry = reader.Entry;
-                if (entry.IsDirectory) continue;
-                var destination = Path.GetFullPath(Path.Combine(root, entry.Key.Replace('/', Path.DirectorySeparatorChar)));
-                if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                if (string.IsNullOrEmpty(entryKey))
+                    throw new DalamudIntegrityException("Dalamud archive contains an empty entry path.");
+                var destination = Path.GetFullPath(Path.Combine(rootPath, entryKey.Replace('/', Path.DirectorySeparatorChar)));
+                if (!destination.StartsWith(rootPath, StringComparison.OrdinalIgnoreCase))
                     throw new DalamudIntegrityException("Dalamud archive contains an invalid path.");
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
-                using var input = reader.OpenEntryStream();
-                using var output = File.Create(destination);
-                input.CopyTo(output);
+                return destination;
+            }
+
+            if (archive.IsSolid || archive.Type == SharpCompress.Common.ArchiveType.SevenZip)
+            {
+                using var reader = archive.ExtractAllEntries();
+                while (reader.MoveToNextEntry())
+                {
+                    var entry = reader.Entry;
+                    if (entry.IsDirectory) continue;
+                    var destination = ResolveDestination(root, entry.Key);
+                    using var input = reader.OpenEntryStream();
+                    using var output = File.Create(destination);
+                    input.CopyTo(output);
+                }
+            }
+            else
+            {
+                foreach (var entry in archive.Entries)
+                {
+                    if (entry.IsDirectory) continue;
+                    var destination = ResolveDestination(root, entry.Key);
+                    using var input = entry.OpenEntryStream();
+                    using var output = File.Create(destination);
+                    input.CopyTo(output);
+                }
             }
         }
 
