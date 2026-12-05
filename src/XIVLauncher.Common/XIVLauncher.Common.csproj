@@ -26,6 +26,7 @@
 
     <ItemGroup>
         <PackageReference Include="System.Management" />
+        <PackageReference Include="SharpCompress" />
         <PackageReference Include="CommandLineParser"/>
         <PackageReference Include="Newtonsoft.Json" />
         <PackageReference Include="Serilog" />

@@ -3,6 +3,10 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="SharpCompress" Version="0.48.0" />
+    <PackageVersion Include="Iced" Version="1.17.0" />
+    <PackageVersion Include="Reloaded.Memory.Buffers" Version="2.0.0" />
+    <PackageVersion Include="Reloaded.Memory.Sigscan" Version="3.0.0" />
     <PackageVersion Include="System.Management" Version="8.0.0" />
     <PackageVersion Include="CommandLineParser" Version="2.9.1" />
     <PackageVersion Include="AdysTech.CredentialManager" Version="1.8.0" />

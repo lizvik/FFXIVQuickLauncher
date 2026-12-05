@@ -44,7 +44,7 @@ namespace XIVLauncher.Common.Dalamud
             this.troubleshootingData = troubleshootingData;
         }
 
-        public const string REMOTE_BASE = "https://kamori.goats.dev/Dalamud/Release/VersionInfo?track=";
+        public const string REMOTE_BASE = "https://aonyx.ffxiv.wang/Dalamud/Release/VersionInfo?track=";
 
         public DalamudInstallState HoldForUpdate(DirectoryInfo gamePath)
         {
@@ -134,6 +134,43 @@ namespace XIVLauncher.Common.Dalamud
                 Log.Information("[HOOKS] Started dalamud!");
 
             return process;
+        }
+
+        public void Inject(int gamePid, string additionalInjectorArgs)
+        {
+            if (this.loadMethod == DalamudLoadMethod.ACLonly) return;
+            var plugins = Path.Combine(this.configDirectory.FullName, "installedPlugins");
+            Directory.CreateDirectory(plugins);
+            var arguments = new List<string>
+            {
+                "inject", gamePid.ToString(),
+                DalamudInjectorArgs.WorkingDirectory(this.updater.Runner.DirectoryName),
+                DalamudInjectorArgs.ConfigurationPath(GetConfigPath(this.configDirectory)),
+                DalamudInjectorArgs.LoggingPath(this.logPath.FullName),
+                DalamudInjectorArgs.PluginDirectory(plugins),
+                DalamudInjectorArgs.AssetDirectory(this.updater.AssetDirectory.FullName),
+                DalamudInjectorArgs.ClientLanguage((int)this.language),
+                DalamudInjectorArgs.DelayInitialize(this.injectionDelay),
+                DalamudInjectorArgs.TsPackB64(System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(this.troubleshootingData)))
+            };
+            if (this.noPlugin) arguments.Add(DalamudInjectorArgs.NO_PLUGIN);
+            if (this.noThirdPlugin) arguments.Add(DalamudInjectorArgs.NO_THIRD_PARTY);
+            if (!string.IsNullOrWhiteSpace(additionalInjectorArgs)) arguments.Add(additionalInjectorArgs);
+            var start = new ProcessStartInfo(this.updater.Runner.FullName)
+            {
+                Arguments = string.Join(" ", arguments), UseShellExecute = false, CreateNoWindow = true
+            };
+            start.Environment["DALAMUD_RUNTIME"] = this.updater.Runtime.FullName;
+            start.Environment["DOTNET_ROOT"] = this.updater.Runtime.FullName;
+            if (this.updater.ResolvedBranch != null) start.Environment["DALAMUD_BRANCH"] = this.updater.ResolvedBranch.Track;
+            using var injector = Process.Start(start) ?? throw new System.InvalidOperationException("Could not start Dalamud injector.");
+            if (!injector.WaitForExit(30000))
+            {
+                injector.Kill();
+                throw new System.TimeoutException("Dalamud injection timed out.");
+            }
+            if (injector.ExitCode != 0) throw new System.InvalidOperationException("Dalamud injector failed: " + injector.ExitCode);
+            this.updater.CloseOverlay();
         }
 
         private static string GetConfigPath(DirectoryInfo configFolder) => Path.Combine(configFolder.FullName, "dalamudConfig.json");

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
@@ -16,7 +16,7 @@ namespace XIVLauncher.Common.Dalamud
 {
     public class AssetManager
     {
-        private const string ASSET_STORE_URL = "https://kamori.goats.dev/Dalamud/Asset/Meta";
+        private const string ASSET_STORE_URL = "https://github.com/lizvik/DalamudAssets/releases/latest/download/meta.json";
 
         internal class AssetInfo
         {
@@ -42,6 +42,33 @@ namespace XIVLauncher.Common.Dalamud
             }
         }
 
+        private static string ResolveAssetPath(DirectoryInfo currentDir, string fileName)
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(currentDir.FullName)) + Path.DirectorySeparatorChar;
+            var filePath = Path.GetFullPath(Path.Combine(root, fileName));
+            if (!filePath.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                throw new DalamudIntegrityException("Asset path is outside the resource directory: " + fileName);
+            return filePath;
+        }
+
+        private static void ValidateExtractedAssets(SHA1 sha1, DirectoryInfo currentDir, AssetInfo info)
+        {
+            foreach (var entry in info.Assets)
+            {
+                var filePath = ResolveAssetPath(currentDir, entry.FileName);
+                if (!File.Exists(filePath))
+                    throw new DalamudIntegrityException("Extracted asset missing: " + entry.FileName);
+
+                if (string.IsNullOrEmpty(entry.Hash))
+                    continue;
+
+                using var file = File.OpenRead(filePath);
+                var hash = Convert.ToHexString(sha1.ComputeHash(file));
+                if (!string.Equals(hash, entry.Hash, StringComparison.OrdinalIgnoreCase))
+                    throw new DalamudIntegrityException($"Asset hash mismatch: {entry.FileName} (got {hash}, expected {entry.Hash})");
+            }
+        }
+
         public static async Task<(DirectoryInfo AssetDir, int Version)> EnsureAssets(HttpClient client, DalamudUpdater updater, DirectoryInfo baseDir)
         {
             using var sha1 = SHA1.Create();
@@ -58,7 +85,7 @@ namespace XIVLauncher.Common.Dalamud
             {
                 foreach (var entry in info.Assets)
                 {
-                    var filePath = Path.Combine(currentDir.FullName, entry.FileName);
+                    var filePath = ResolveAssetPath(currentDir, entry.FileName);
 
                     if (!File.Exists(filePath))
                     {
@@ -73,10 +100,9 @@ namespace XIVLauncher.Common.Dalamud
                     try
                     {
                         using var file = File.OpenRead(filePath);
-                        var fileHash = sha1.ComputeHash(file);
-                        var stringHash = BitConverter.ToString(fileHash).Replace("-", "");
+                        var stringHash = Convert.ToHexString(sha1.ComputeHash(file));
 
-                        if (stringHash != entry.Hash)
+                        if (!string.Equals(stringHash, entry.Hash, StringComparison.OrdinalIgnoreCase))
                         {
                             Log.Error("[DASSET] {0} has {1}, remote {2}, need refresh", entry.FileName, stringHash, entry.Hash);
                             isRefreshNeeded = true;
@@ -104,26 +130,44 @@ namespace XIVLauncher.Common.Dalamud
                 // Wait for it to be gone
                 Thread.Sleep(1000);
 
-                var packageUrl = info.PackageUrl;
-
-                var tempPath = PlatformHelpers.GetTempFileName();
-
-                if (File.Exists(tempPath))
-                    File.Delete(tempPath);
-
-                try
+                if (string.IsNullOrEmpty(info.PackageUrl))
                 {
-                    await updater.DownloadFile(packageUrl, tempPath);
-
-                    using (var packageStream = File.OpenRead(tempPath))
-                    using (var packageArc = new ZipArchive(packageStream, ZipArchiveMode.Read))
+                    foreach (var entry in info.Assets)
                     {
-                        packageArc.ExtractToDirectory(currentDir.FullName);
+                        var filePath = ResolveAssetPath(currentDir, entry.FileName);
+                        Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+                        await updater.DownloadFile(entry.Url, filePath);
+                        using var file = File.OpenRead(filePath);
+                        var hash = Convert.ToHexString(sha1.ComputeHash(file));
+                        if (!string.IsNullOrEmpty(entry.Hash) && !string.Equals(hash, entry.Hash, StringComparison.OrdinalIgnoreCase))
+                            throw new DalamudIntegrityException("Asset hash mismatch: " + entry.FileName);
                     }
                 }
-                finally
+                else
                 {
-                    PlatformHelpers.DeleteTempFile(tempPath);
+                    var packageUrl = info.PackageUrl;
+
+                    var tempPath = PlatformHelpers.GetTempFileName();
+
+                    if (File.Exists(tempPath))
+                        File.Delete(tempPath);
+
+                    try
+                    {
+                        await updater.DownloadFile(packageUrl, tempPath);
+
+                        using (var packageStream = File.OpenRead(tempPath))
+                        using (var packageArc = new ZipArchive(packageStream, ZipArchiveMode.Read))
+                        {
+                            packageArc.ExtractToDirectory(currentDir.FullName);
+                        }
+
+                        ValidateExtractedAssets(sha1, currentDir, info);
+                    }
+                    finally
+                    {
+                        PlatformHelpers.DeleteTempFile(tempPath);
+                    }
                 }
 
                 try
@@ -191,13 +235,14 @@ namespace XIVLauncher.Common.Dalamud
             using var response = await client.SendAsync(message);
             response.EnsureSuccessStatusCode();
 
-            var remoteVer = JsonSerializer.Deserialize<AssetInfo>(await response.Content.ReadAsStringAsync());
-            if (remoteVer == null)
+            var remoteVer = JsonSerializer.Deserialize<AssetInfo>(await response.Content.ReadAsStringAsync(),
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (remoteVer == null || remoteVer.Version <= 0 || remoteVer.Assets == null || remoteVer.Assets.Count == 0)
                 throw new Exception("Could not get remote asset info");
 
             Log.Verbose("[DASSET] Ver check - local:{0} remote:{1}", localVer, remoteVer.Version);
 
-            var needsUpdate = remoteVer.Version > localVer;
+            var needsUpdate = remoteVer.Version != localVer;
 
             return (needsUpdate, remoteVer);
         }

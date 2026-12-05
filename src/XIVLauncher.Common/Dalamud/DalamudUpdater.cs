@@ -375,7 +375,7 @@ namespace XIVLauncher.Common.Dalamud
                 new(Path.Combine(this.Runtime.FullName, "shared", "Microsoft.WindowsDesktop.App", remoteVersionInfo.RuntimeVersion)),
             };
 
-            if (!currentVersionPath.Exists || !IsIntegrity(currentVersionPath))
+            if (!currentVersionPath.Exists || !MatchesDownloadSource(currentVersionPath, remoteVersionInfo) || !IsIntegrity(currentVersionPath))
             {
                 Log.Information("[DUPDATE] Not found, redownloading");
 
@@ -633,6 +633,35 @@ namespace XIVLauncher.Common.Dalamud
             File.WriteAllText(Path.Combine(addonPath.FullName, "version.json"), info);
         }
 
+        internal static bool MatchesDownloadSource(DirectoryInfo addonPath, DalamudVersionInfo remote)
+        {
+            try
+            {
+                var local = DalamudVersionInfo.Load(new FileInfo(Path.Combine(addonPath.FullName, "version.json")));
+                return local.DownloadUrl == remote.DownloadUrl && local.RuntimeVersion == remote.RuntimeVersion;
+            }
+            catch { return false; }
+        }
+
+        internal static void ExtractDalamudArchive(string archivePath, string targetDirectory)
+        {
+            using var archive = SharpCompress.Archives.ArchiveFactory.OpenArchive(archivePath);
+            using var reader = archive.ExtractAllEntries();
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(targetDirectory)) + Path.DirectorySeparatorChar;
+            while (reader.MoveToNextEntry())
+            {
+                var entry = reader.Entry;
+                if (entry.IsDirectory) continue;
+                var destination = Path.GetFullPath(Path.Combine(root, entry.Key.Replace('/', Path.DirectorySeparatorChar)));
+                if (!destination.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                    throw new DalamudIntegrityException("Dalamud archive contains an invalid path.");
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                using var input = reader.OpenEntryStream();
+                using var output = File.Create(destination);
+                input.CopyTo(output);
+            }
+        }
+
         private async Task DownloadDalamud(DirectoryInfo addonPath, DalamudVersionInfo version)
         {
             // Ensure directory exists
@@ -656,7 +685,7 @@ namespace XIVLauncher.Common.Dalamud
             try
             {
                 await this.DownloadFile(version.DownloadUrl, downloadPath).ConfigureAwait(false);
-                ZipFile.ExtractToDirectory(downloadPath, addonPath.FullName);
+                ExtractDalamudArchive(downloadPath, addonPath.FullName);
             }
             finally
             {
@@ -705,7 +734,7 @@ namespace XIVLauncher.Common.Dalamud
 
                 try
                 {
-                    runtimeHashes = await this.client.GetStringAsync($"https://kamori.goats.dev/Dalamud/Release/Runtime/Hashes/{version}").ConfigureAwait(false);
+                    runtimeHashes = await this.client.GetStringAsync($"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/Hashes/{version}").ConfigureAwait(false);
                 }
                 catch (Exception ex)
                 {
@@ -761,8 +790,8 @@ namespace XIVLauncher.Common.Dalamud
             // Wait for it to be gone, thanks Windows
             await Task.Delay(1000).ConfigureAwait(false);
 
-            var dotnetUrl = $"https://kamori.goats.dev/Dalamud/Release/Runtime/DotNet/{version}";
-            var desktopUrl = $"https://kamori.goats.dev/Dalamud/Release/Runtime/WindowsDesktop/{version}";
+            var dotnetUrl = $"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/DotNet/{version}";
+            var desktopUrl = $"https://aonyx.ffxiv.wang/Dalamud/Release/Runtime/WindowsDesktop/{version}";
 
             var downloadPath = PlatformHelpers.GetTempFileName();
 
