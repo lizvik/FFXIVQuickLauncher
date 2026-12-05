@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+using System.Collections.Generic;
 using System.IO;
 using System.Windows;
 using CheapLoc;
@@ -69,10 +69,10 @@ namespace XIVLauncher.Windows
                 }
             }
 
-            if (SetupTabControl.SelectedIndex == 2)
+            if (SetupTabControl.SelectedIndex == 1)
             {
                 App.Settings.GamePath = new DirectoryInfo(GamePathEntry.Text);
-                App.Settings.Language = (ClientLanguage) LanguageComboBox.SelectedIndex;
+                App.Settings.Language = ClientLanguage.ChineseSimplified;
                 App.Settings.InGameAddonEnabled = HooksCheckBox.IsChecked == true;
 
                 App.Settings.AddonList = new List<AddonEntry>();

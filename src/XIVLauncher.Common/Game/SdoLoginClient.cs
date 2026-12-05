@@ -112,7 +112,10 @@ public sealed class SdoLoginClient : IDisposable
         return await Complete(account, Required(data, "sndaId"), Required(data, "tgt"), guid, fastLogin, token);
     }
 
-    public async Task<SdoSession> QrLogin(bool fastLogin, Action<byte[]> showQrCode, CancellationToken token)
+    public Task<SdoSession> QrLogin(bool fastLogin, Action<byte[]> showQrCode, CancellationToken token)
+        => QrLogin(() => fastLogin, showQrCode, token);
+
+    public async Task<SdoSession> QrLogin(Func<bool> fastLogin, Action<byte[]> showQrCode, CancellationToken token)
     {
         var guid = await Guid(token);
         using var request = Request("getCodeKey.json", new Dictionary<string, string> { ["maxsize"] = "89" });
@@ -127,13 +130,14 @@ public sealed class SdoLoginClient : IDisposable
         expiry.CancelAfter(TimeSpan.FromMinutes(5));
         while (true)
         {
+            var useFastLogin = fastLogin();
             JObject data;
             try
             {
                 data = await Json("codeKeyLogin.json", new()
                 {
-                    ["codeKey"] = codeKey, ["guid"] = guid, ["autoLoginFlag"] = fastLogin ? "1" : "0",
-                    ["autoLoginKeepTime"] = fastLogin ? "30" : "0", ["maxsize"] = "97"
+                    ["codeKey"] = codeKey, ["guid"] = guid, ["autoLoginFlag"] = useFastLogin ? "1" : "0",
+                    ["autoLoginKeepTime"] = useFastLogin ? "30" : "0", ["maxsize"] = "97"
                 }, expiry.Token);
             }
             catch (SdoLoginException ex) when (ex.Code == -10515805)
@@ -150,7 +154,7 @@ public sealed class SdoLoginClient : IDisposable
             var index = ids?.IndexOf(sndaId) ?? -1;
             if (index < 0 || accounts == null || index >= accounts.Count)
                 throw new InvalidDataException("无法取得扫码账号，请重新登录。");
-            return await Complete(accounts[index], sndaId, tgt, guid, fastLogin, expiry.Token);
+            return await Complete(accounts[index], sndaId, tgt, guid, fastLogin(), expiry.Token);
         }
     }
 

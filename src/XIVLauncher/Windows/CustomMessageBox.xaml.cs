@@ -230,12 +230,12 @@ namespace XIVLauncher.Windows
                     {
                         if (!steam.IsValid)
                         {
-                            steam.Initialize(App.Settings.IsFt.GetValueOrDefault(false) ? Constants.STEAM_FT_APP_ID : Constants.STEAM_APP_ID);
+                            steam.Initialize(Constants.STEAM_APP_ID);
                         }
 
                         Thread.Sleep(5000);
 
-                        GameHelpers.StartOfficialLauncher(App.Settings.GamePath, true, App.Settings.IsFt.GetValueOrDefault(false));
+                        GameHelpers.StartOfficialLauncher(App.Settings.GamePath, true, false);
                     }
                     catch (Exception)
                     {
@@ -246,7 +246,7 @@ namespace XIVLauncher.Windows
                     break;
 
                 case MessageBoxResult.No:
-                    GameHelpers.StartOfficialLauncher(App.Settings.GamePath, false, App.Settings.IsFt.GetValueOrDefault(false));
+                    GameHelpers.StartOfficialLauncher(App.Settings.GamePath, false, false);
                     break;
 
                 case MessageBoxResult.Cancel:

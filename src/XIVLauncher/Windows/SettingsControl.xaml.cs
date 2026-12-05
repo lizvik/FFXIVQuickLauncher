@@ -27,7 +27,6 @@ namespace XIVLauncher.Windows
     public partial class SettingsControl
     {
         public event EventHandler SettingsDismissed;
-        public event EventHandler CloseMainWindowGracefully;
 
         private SettingsControlViewModel ViewModel => DataContext as SettingsControlViewModel;
 
@@ -44,46 +43,6 @@ namespace XIVLauncher.Windows
             ReloadSettings();
         }
 
-        private void UpdateBranchText(DalamudUpdater updater)
-        {
-            _ = this.Dispatcher.InvokeAsync(() =>
-            {
-                var branch = updater.ResolvedBranch;
-                var state = updater.State;
-
-                if (branch == null)
-                {
-                    this.DalamudBranchTextBlock.Text = state == DalamudUpdater.DownloadState.NoIntegrity ? "Unknown (update failed)" : "Transmitting...";
-                }
-                else
-                {
-                    this.DalamudBranchTextBlock.Text = $"{branch.DisplayName} ({branch.Track})";
-
-                    if (state == DalamudUpdater.DownloadState.Running)
-                    {
-                        this.DalamudBranchTextBlock.Text += " - updating...";
-                    }
-                    else if (state == DalamudUpdater.DownloadState.NoIntegrity)
-                    {
-                        this.DalamudBranchTextBlock.Text += " - update failed";
-                    }
-                }
-
-                if (updater.PendingBetaKind is { } pending)
-                {
-                    this.DalamudBranchTextBlock.Text += $" - switching to {(string.IsNullOrEmpty(pending) ? "release" : pending)} next";
-                }
-            });
-        }
-
-        public void SetUpdater(DalamudUpdater updater)
-        {
-            updater.ResolvedBranchChanged += _ => UpdateBranchText(updater);
-            updater.StateChanged += _ => UpdateBranchText(updater);
-            updater.PendingRunChanged += () => UpdateBranchText(updater);
-            UpdateBranchText(updater);
-        }
-
         public void ReloadSettings()
         {
             if (App.Settings.GamePath != null)
@@ -92,22 +51,16 @@ namespace XIVLauncher.Windows
             if (App.Settings.PatchPath != null)
                 ViewModel.PatchPath = App.Settings.PatchPath.FullName;
 
-            LanguageComboBox.SelectedIndex = (int) App.Settings.Language.GetValueOrDefault(ClientLanguage.English);
             LauncherLanguageComboBox.SelectedIndex = (int) App.Settings.LauncherLanguage.GetValueOrDefault(LauncherLanguage.English);
             LauncherLanguageNoticeTextBlock.Visibility = Visibility.Hidden;
             AddonListView.ItemsSource = App.Settings.AddonList ??= new List<AddonEntry>();
             AskBeforePatchingCheckBox.IsChecked = App.Settings.AskBeforePatchInstall;
             KeepPatchesCheckBox.IsChecked = App.Settings.KeepPatches;
-            AutoStartSteamCheckBox.IsChecked = App.Settings.AutoStartSteam;
 
             // Prevent raising events...
             this.EnableHooksCheckBox.Checked -= this.EnableHooksCheckBox_OnChecked;
             EnableHooksCheckBox.IsChecked = App.Settings.InGameAddonEnabled;
             this.EnableHooksCheckBox.Checked += this.EnableHooksCheckBox_OnChecked;
-
-            OtpServerCheckBox.IsChecked = App.Settings.OtpServerEnabled;
-
-            OtpAlwaysOnTopCheckBox.IsChecked = App.Settings.OtpAlwaysOnTopEnabled;
 
             LaunchArgsTextBox.Text = App.Settings.AdditionalLaunchArgs;
 
@@ -118,8 +71,6 @@ namespace XIVLauncher.Windows
             var val = (decimal) App.Settings.SpeedLimitBytes / MathHelpers.BYTES_TO_MB;
 
             this.SpeedLimitSpinBox.Value = (double)val;
-
-            IsFreeTrialCheckbox.IsChecked = App.Settings.IsFt;
         }
 
         private void AcceptButton_Click(object sender, RoutedEventArgs e)
@@ -134,7 +85,7 @@ namespace XIVLauncher.Windows
             App.Settings.GamePath = !string.IsNullOrEmpty(ViewModel.GamePath) ? new DirectoryInfo(ViewModel.GamePath) : null;
             App.Settings.PatchPath = !string.IsNullOrEmpty(ViewModel.PatchPath) ? new DirectoryInfo(ViewModel.PatchPath) : null;
 
-            App.Settings.Language = (ClientLanguage)LanguageComboBox.SelectedIndex;
+            App.Settings.Language = ClientLanguage.ChineseSimplified;
             // Keep the notice visible if LauncherLanguage has changed
             if (App.Settings.LauncherLanguage == (LauncherLanguage)LauncherLanguageComboBox.SelectedIndex)
                 LauncherLanguageNoticeTextBlock.Visibility = Visibility.Hidden;
@@ -143,13 +94,8 @@ namespace XIVLauncher.Windows
             App.Settings.AddonList = (List<AddonEntry>)AddonListView.ItemsSource;
             App.Settings.AskBeforePatchInstall = AskBeforePatchingCheckBox.IsChecked == true;
             App.Settings.KeepPatches = KeepPatchesCheckBox.IsChecked == true;
-            App.Settings.AutoStartSteam = AutoStartSteamCheckBox.IsChecked == true;
 
             App.Settings.InGameAddonEnabled = EnableHooksCheckBox.IsChecked == true;
-
-            App.Settings.OtpServerEnabled = OtpServerCheckBox.IsChecked == true;
-
-            App.Settings.OtpAlwaysOnTopEnabled = OtpAlwaysOnTopCheckBox.IsChecked == true;
 
             App.Settings.AdditionalLaunchArgs = LaunchArgsTextBox.Text;
 
@@ -158,8 +104,6 @@ namespace XIVLauncher.Windows
             SettingsDismissed?.Invoke(this, null);
 
             App.Settings.SpeedLimitBytes = (long)(this.SpeedLimitSpinBox.Value * MathHelpers.BYTES_TO_MB);
-
-            App.Settings.IsFt = this.IsFreeTrialCheckbox.IsChecked == true;
 
             Transitioner.MoveNextCommand.Execute(null, null);
         }
@@ -183,7 +127,7 @@ namespace XIVLauncher.Windows
                                           .WithParentWindow(Window.GetWindow(this))
                                           .Show() == MessageBoxResult.Yes;
 
-            GameHelpers.StartOfficialLauncher(App.Settings.GamePath, isSteam, App.Settings.IsFt.GetValueOrDefault(false));
+            GameHelpers.StartOfficialLauncher(App.Settings.GamePath, isSteam, false);
         }
 
         // All of the list handling is very dirty - but i guess it works
@@ -410,16 +354,6 @@ namespace XIVLauncher.Windows
             }
         }
 
-        private void OpenDalamudBranchSwitcher_OnClick(object sender, RoutedEventArgs e)
-        {
-            var window = new DalamudBranchSwitcherWindow
-            {
-                Owner = Window.GetWindow(this)
-            };
-
-            window.ShowDialog();
-        }
-
         private void LicenseText_OnMouseUp(object sender, MouseButtonEventArgs e)
         {
             Process.Start(Path.Combine(Paths.ResourcesPath, "LICENSE.txt"));
@@ -465,22 +399,6 @@ namespace XIVLauncher.Windows
             var cw = new ChangelogWindow(EnvironmentSettings.IsPreRelease);
             cw.UpdateVersion(AppUtil.GetAssemblyVersion());
             cw.ShowDialog();
-        }
-
-        private void LearnMoreButton_OnClick(object sender, RoutedEventArgs e)
-        {
-            PlatformHelpers.OpenBrowser("https://goatcorp.github.io/faq/mobile_otp");
-        }
-
-        private void IsFreeTrialCheckbox_OnClick(object sender, RoutedEventArgs e)
-        {
-            if (App.Steam.AsyncStartTask != null)
-            {
-                CustomMessageBox.Show(Loc.Localize("SteamFtToggleAutoStartWarning", "To apply this setting, XIVLauncher needs to restart.\nPlease reopen XIVLauncher."),
-                    "XIVLauncher", image: MessageBoxImage.Information, showDiscordLink: false, showHelpLinks: false);
-                App.Settings.IsFt = IsFreeTrialCheckbox.IsChecked == true;
-                CloseMainWindowGracefully?.Invoke(this, null);
-            }
         }
 
         private void OpenAdvancedSettings_OnClick(object sender, RoutedEventArgs e)

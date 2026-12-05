@@ -179,7 +179,7 @@ namespace XIVLauncher.Windows.ViewModel
 
             try
             {
-                gateStatus = await Launcher.GetGateStatus(App.Settings.Language.GetValueOrDefault(ClientLanguage.English)).ConfigureAwait(false);
+                gateStatus = await Launcher.GetGateStatus(ClientLanguage.ChineseSimplified).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -288,20 +288,10 @@ namespace XIVLauncher.Windows.ViewModel
                 var enableUidCache = App.Settings.UniqueIdCacheEnabled;
                 var gamePath = App.Settings.GamePath;
 
-                try
-                {
-                    if (App.Steam.AsyncStartTask != null)
-                        await App.Steam.AsyncStartTask.ConfigureAwait(false);
-                }
-                catch (WindowsSteam.SteamStartupTimedOutException)
-                {
-                    Log.Warning("Automatic Steam startup timed out. Will try normally.");
-                }
-
                 if (action == AfterLoginAction.Repair)
-                    return await this.Launcher.Login(username, password, otp, isSteam, false, gamePath, true, App.Settings.IsFt.GetValueOrDefault(false), App.Settings.Language.GetValueOrDefault(ClientLanguage.English)).ConfigureAwait(false);
+                    return await this.Launcher.Login(username, password, otp, isSteam, false, gamePath, true, false, ClientLanguage.ChineseSimplified).ConfigureAwait(false);
 
-                return await this.Launcher.Login(username, password, otp, isSteam, enableUidCache, gamePath, false, App.Settings.IsFt.GetValueOrDefault(false), App.Settings.Language.GetValueOrDefault(ClientLanguage.English)).ConfigureAwait(false);
+                return await this.Launcher.Login(username, password, otp, isSteam, enableUidCache, gamePath, false, false, ClientLanguage.ChineseSimplified).ConfigureAwait(false);
             }
             catch (Exception ex)
             {
@@ -935,7 +925,7 @@ namespace XIVLauncher.Windows.ViewModel
                 App.Settings.GamePath,
                 new DirectoryInfo(Paths.RoamingPath),
                 new DirectoryInfo(Paths.RoamingPath),
-                loginResult.SdoSession != null ? ClientLanguage.ChineseSimplified : App.Settings.Language.GetValueOrDefault(ClientLanguage.English),
+                ClientLanguage.ChineseSimplified,
                 (int)App.Settings.DalamudInjectionDelayMs,
                 false,
                 noPlugins,
@@ -1015,7 +1005,7 @@ namespace XIVLauncher.Windows.ViewModel
                 App.Settings.AdditionalLaunchArgs,
                 App.Settings.AdditionalInjectorArgs ?? string.Empty,
                 App.Settings.GamePath,
-                App.Settings.Language.GetValueOrDefault(ClientLanguage.English),
+                ClientLanguage.ChineseSimplified,
                 App.Settings.EncryptArguments.GetValueOrDefault(false),
                 App.Settings.DpiAwareness.GetValueOrDefault(DpiAwareness.Unaware));
 

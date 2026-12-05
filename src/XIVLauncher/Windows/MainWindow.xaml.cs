@@ -64,6 +64,7 @@ namespace XIVLauncher.Windows
             Closing += Model.OnWindowClosing;
 
             Model.LoginCardTransitionerIndex = 1;
+            UpdateLoginTypeFields();
 
             Model.Activate += () => this.Dispatcher.Invoke(() =>
             {
@@ -81,7 +82,7 @@ namespace XIVLauncher.Windows
             Loaded += async (_, _) =>
             {
                 try { await Model.LoadSdoAreas(); }
-                catch { CustomMessageBox.Show("无法获取国服大区列表，请检查网络；点击登录时会重试。", "国服大区", parentWindow: this); }
+                catch (Exception ex) { Log.Warning(ex, "Could not preload CN area list"); }
             };
 
 
@@ -193,9 +194,7 @@ namespace XIVLauncher.Windows
             App.Settings.TreatNonZeroExitCodeAsFailure ??= false;
             App.Settings.ExitLauncherAfterGameExit ??= true;
 
-            App.Settings.IsFt ??= false;
-
-            App.Settings.AutoStartSteam ??= false;
+            App.Settings.Language = ClientLanguage.ChineseSimplified;
 
             App.Settings.ForceNorthAmerica ??= false;
 
@@ -290,7 +289,7 @@ namespace XIVLauncher.Windows
             else if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) || bool.Parse(Environment.GetEnvironmentVariable("XL_NOAUTOLOGIN") ?? "false"))
             {
                 App.Settings.AutologinEnabled = false;
-                AutoLoginCheckBox.IsChecked = false;
+                Model.IsAutoLogin = false;
             }
 
             if (App.Settings.GamePath?.Exists != true)
@@ -320,6 +319,9 @@ namespace XIVLauncher.Windows
             Activate();
 
             _everShown = true;
+
+            if (Model.SdoLoginType == SdoLoginType.QrCode)
+                Model.StartInlineQrPreview();
         }
 
         private void BannerCard_MouseUp(object sender, MouseButtonEventArgs e)
@@ -458,7 +460,7 @@ namespace XIVLauncher.Windows
 
             try
             {
-                gateStatus = Task.Run(() => _launcher.GetGateStatus(App.Settings.Language.GetValueOrDefault(ClientLanguage.English))).Result.Status;
+                gateStatus = Task.Run(() => _launcher.GetGateStatus(ClientLanguage.ChineseSimplified)).Result.Status;
             }
             catch
             {
@@ -564,7 +566,7 @@ namespace XIVLauncher.Windows
         {
             Model.Username = account.UserName;
             Model.SdoLoginType = account.SdoLoginType;
-            Model.SdoAreaId = account.SdoAreaId;
+            Model.SdoAreaId = "1";
             Model.IsFastLogin = account.FastLoginEnabled;
             Model.SaveSdoPassword = account.SavePassword;
             Model.IsOtp = account.UseOtp;
@@ -572,10 +574,52 @@ namespace XIVLauncher.Windows
             Model.IsAutoLogin = App.Settings.AutologinEnabled;
 
             LoginPassword.Password = account.SavePassword ? account.Password : string.Empty;
+            UpdateLoginTypeFields();
 
             if (saveAsCurrent)
             {
                 _accountManager.CurrentAccount = account;
+            }
+        }
+
+        private void LoginTypeSelection_OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            UpdateLoginTypeFields();
+        }
+
+        private void QrCodePanel_OnMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        {
+            Model?.StartInlineQrPreview(forceRestart: true);
+        }
+
+        private void UpdateLoginTypeFields()
+        {
+            if (LoginUsername == null || LoginPassword == null || SavePasswordCheckBox == null || FastLoginCheckBox == null || QrCodePanel == null)
+                return;
+
+            var loginType = LoginTypeSelection != null && LoginTypeSelection.SelectedIndex >= 0
+                ? (SdoLoginType)LoginTypeSelection.SelectedIndex
+                : Model?.SdoLoginType ?? SdoLoginType.Password;
+
+            if (loginType == SdoLoginType.QrCode)
+            {
+                LoginUsername.Visibility = Visibility.Collapsed;
+                LoginPassword.Visibility = Visibility.Collapsed;
+                SavePasswordCheckBox.Visibility = Visibility.Collapsed;
+                FastLoginCheckBox.Visibility = Visibility.Visible;
+                QrCodePanel.Visibility = Visibility.Visible;
+                if (_everShown)
+                    Model?.StartInlineQrPreview();
+            }
+            else
+            {
+                LoginUsername.Visibility = Visibility.Visible;
+                LoginPassword.Visibility = Visibility.Visible;
+                SavePasswordCheckBox.Visibility = Visibility.Visible;
+                FastLoginCheckBox.Visibility = Visibility.Collapsed;
+                QrCodePanel.Visibility = Visibility.Collapsed;
+                if (_everShown)
+                    Model?.StopInlineQrPreview(silentCancelWaiter: true);
             }
         }
 
@@ -629,13 +673,10 @@ namespace XIVLauncher.Windows
             _bannerChangeTimer.Start();
         }
 
-        private void SettingsControl_OnCloseMainWindowGracefully(object sender, EventArgs e)
-        {
-            Close();
-        }
-
         private void MainWindow_OnClosing(object sender, CancelEventArgs e)
         {
+            Model?.StopInlineQrPreview(silentCancelWaiter: true);
+
             if (!_everShown)
                 return;
 
@@ -657,8 +698,8 @@ namespace XIVLauncher.Windows
 
                 // Restore the size of the window to what we expect it to be
                 // There's no better way to do it that doesn't make me wanna off myself
-                Width = 845;
-                Height = MinHeight;
+                Width = 700;
+                Height = 376;
             }
             catch (Exception ex)
             {

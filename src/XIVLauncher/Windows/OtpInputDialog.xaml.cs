@@ -25,7 +25,6 @@ namespace XIVLauncher.Windows
 
         private OtpInputDialogViewModel ViewModel => DataContext as OtpInputDialogViewModel;
 
-        private OtpListener _otpListener;
         private bool _ignoreCurrentOtp;
 
         public OtpInputDialog()
@@ -39,29 +38,11 @@ namespace XIVLauncher.Windows
             MouseMove += OtpInputDialog_OnMouseMove;
             Activated += (_, _) => OtpTextBox.Focus();
             GotFocus += (_, _) => OtpTextBox.Focus();
-            Topmost = App.Settings.OtpAlwaysOnTopEnabled;
         }
 
         public new bool? ShowDialog()
         {
             OtpTextBox.Focus();
-
-            if (App.Settings.OtpServerEnabled)
-            {
-                _otpListener = new OtpListener("legacy-" + AppUtil.GetAssemblyVersion());
-                _otpListener.OnOtpReceived += TryAcceptOtp;
-
-                try
-                {
-                    // Start Listen
-                    Task.Run(() => _otpListener.Start());
-                    Log.Debug("OTP server started...");
-                }
-                catch (Exception ex)
-                {
-                    Log.Error(ex, "Could not start OTP HTTP listener.");
-                }
-            }
 
             return base.ShowDialog();
         }
@@ -114,7 +95,6 @@ namespace XIVLauncher.Windows
                 }
                 else
                 {
-                    _otpListener?.Stop();
                     DialogResult = true;
                     Hide();
                 }
@@ -124,7 +104,6 @@ namespace XIVLauncher.Windows
         private void Cancel()
         {
             OnResult?.Invoke(null);
-            _otpListener?.Stop();
             DialogResult = false;
             Hide();
         }

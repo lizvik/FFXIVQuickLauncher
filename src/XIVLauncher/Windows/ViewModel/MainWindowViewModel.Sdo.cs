@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Media.Imaging;
 using XIVLauncher.Accounts;
 using XIVLauncher.Common;
 using XIVLauncher.Common.Game;
@@ -13,8 +14,9 @@ namespace XIVLauncher.Windows.ViewModel;
 
 internal partial class MainWindowViewModel
 {
+    private const string DefaultSdoAreaId = "1";
     public ObservableCollection<SdoArea> SdoAreas { get; } = new();
-    private string sdoAreaId = "1";
+    private string sdoAreaId = DefaultSdoAreaId;
     public string SdoAreaId
     {
         get => sdoAreaId;
@@ -43,8 +45,208 @@ internal partial class MainWindowViewModel
         get => saveSdoPassword;
         set { saveSdoPassword = value; OnPropertyChanged(nameof(SaveSdoPassword)); }
     }
+    private BitmapImage qrCodeImage;
+    public BitmapImage QrCodeImage
+    {
+        get => qrCodeImage;
+        private set { qrCodeImage = value; OnPropertyChanged(nameof(QrCodeImage)); }
+    }
+    private string qrCodeStatusText = "加载中...";
+    public string QrCodeStatusText
+    {
+        get => qrCodeStatusText;
+        private set { qrCodeStatusText = value; OnPropertyChanged(nameof(QrCodeStatusText)); }
+    }
+    private Visibility qrCodeOverlayVisibility = Visibility.Visible;
+    public Visibility QrCodeOverlayVisibility
+    {
+        get => qrCodeOverlayVisibility;
+        private set { qrCodeOverlayVisibility = value; OnPropertyChanged(nameof(QrCodeOverlayVisibility)); }
+    }
+
+    private readonly object qrLock = new();
+    private CancellationTokenSource inlineQrCts;
+    private int inlineQrGeneration;
+    private bool inlineQrRunning;
+    private TaskCompletionSource<SdoSession> pendingQrWaiter;
+    private bool silentCancelPendingQr;
+    private SdoSession preAuthenticatedSession;
     private CancellationTokenSource sdoCancellation;
     public void CancelSdoLogin() => sdoCancellation?.Cancel();
+
+    public void StartInlineQrPreview(bool forceRestart = false)
+    {
+        CancellationToken token;
+        int generation;
+        lock (qrLock)
+        {
+            if (!forceRestart && inlineQrRunning)
+                return;
+
+            inlineQrGeneration++;
+            generation = inlineQrGeneration;
+            inlineQrCts?.Cancel();
+            inlineQrCts?.Dispose();
+            inlineQrCts = new CancellationTokenSource();
+            token = inlineQrCts.Token;
+            inlineQrRunning = true;
+        }
+
+        _window.Dispatcher.InvokeAsync(() =>
+        {
+            QrCodeStatusText = "加载中...";
+            QrCodeOverlayVisibility = Visibility.Visible;
+        });
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                using var qrClient = new SdoLoginClient();
+                var session = await qrClient.QrLogin(() => IsFastLogin, bytes =>
+                {
+                    if (token.IsCancellationRequested)
+                        return;
+
+                    using var stream = new MemoryStream(bytes);
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.StreamSource = stream;
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+
+                    _window.Dispatcher.InvokeAsync(() =>
+                    {
+                        lock (qrLock)
+                        {
+                            if (generation != inlineQrGeneration)
+                                return;
+                        }
+                        QrCodeImage = bitmap;
+                        QrCodeStatusText = "使用叨鱼扫码，点击刷新";
+                        QrCodeOverlayVisibility = Visibility.Collapsed;
+                    });
+                }, token).ConfigureAwait(false);
+
+                TaskCompletionSource<SdoSession> waiter = null;
+                lock (qrLock)
+                {
+                    if (generation != inlineQrGeneration)
+                        return;
+
+                    inlineQrRunning = false;
+                    waiter = pendingQrWaiter;
+                    pendingQrWaiter = null;
+                }
+
+                if (waiter != null)
+                {
+                    waiter.TrySetResult(session);
+                    return;
+                }
+
+                await _window.Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoggingIn || SdoLoginType != SdoLoginType.QrCode)
+                        return;
+
+                    preAuthenticatedSession = session;
+                    TryLogin(session.Account, string.Empty, false, false, false, AfterLoginAction.Start);
+                });
+            }
+            catch (OperationCanceledException)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+
+                lock (qrLock)
+                {
+                    if (generation != inlineQrGeneration)
+                        return;
+                    inlineQrRunning = false;
+                }
+
+                await _window.Dispatcher.InvokeAsync(() =>
+                {
+                    QrCodeStatusText = "二维码已失效\n点击刷新";
+                    QrCodeOverlayVisibility = Visibility.Visible;
+                });
+            }
+            catch (Exception)
+            {
+                if (token.IsCancellationRequested)
+                    return;
+
+                lock (qrLock)
+                {
+                    if (generation != inlineQrGeneration)
+                        return;
+                    inlineQrRunning = false;
+                }
+
+                await _window.Dispatcher.InvokeAsync(() =>
+                {
+                    QrCodeStatusText = "加载失败\n点击重试";
+                    QrCodeOverlayVisibility = Visibility.Visible;
+                });
+            }
+        });
+    }
+
+    public void StopInlineQrPreview(bool silentCancelWaiter = false)
+    {
+        TaskCompletionSource<SdoSession> waiter = null;
+        lock (qrLock)
+        {
+            inlineQrGeneration++;
+            inlineQrRunning = false;
+            inlineQrCts?.Cancel();
+            inlineQrCts?.Dispose();
+            inlineQrCts = null;
+
+            if (pendingQrWaiter != null)
+            {
+                if (silentCancelWaiter)
+                    silentCancelPendingQr = true;
+                waiter = pendingQrWaiter;
+                pendingQrWaiter = null;
+            }
+        }
+
+        waiter?.TrySetCanceled();
+    }
+
+    private async Task<SdoSession> WaitForInlineQrSession(CancellationToken token)
+    {
+        var waiter = new TaskCompletionSource<SdoSession>(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool needStart;
+        lock (qrLock)
+        {
+            pendingQrWaiter?.TrySetCanceled();
+            pendingQrWaiter = waiter;
+            silentCancelPendingQr = false;
+            needStart = !inlineQrRunning;
+        }
+
+        await _window.Dispatcher.InvokeAsync(() => LoginCardTransitionerIndex = 1);
+        if (needStart)
+            StartInlineQrPreview(forceRestart: true);
+
+        using var reg = token.Register(() => waiter.TrySetCanceled(token));
+        try
+        {
+            return await waiter.Task.ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (qrLock)
+            {
+                if (ReferenceEquals(pendingQrWaiter, waiter))
+                    pendingQrWaiter = null;
+            }
+        }
+    }
 
     public async Task LoadSdoAreas(CancellationToken token = default)
     {
@@ -53,15 +255,15 @@ internal partial class MainWindowViewModel
         var areas = await SdoArea.Get(App.HttpClient, timeout.Token).ConfigureAwait(false);
         await _window.Dispatcher.InvokeAsync(() =>
         {
-            var selected = SdoAreaId ?? AccountManager.CurrentAccount?.SdoAreaId ?? "1";
             SdoAreas.Clear();
             foreach (var area in areas) SdoAreas.Add(area);
-            SdoAreaId = selected;
+            SdoAreaId = DefaultSdoAreaId;
         });
     }
 
     private async Task LoginSdo(string username, string password, bool doingAutoLogin, AfterLoginAction action)
     {
+        var preSession = Interlocked.Exchange(ref preAuthenticatedSession, null);
         if (App.Settings.GamePath == null || !Directory.Exists(Path.Combine(App.Settings.GamePath.FullName, "game")))
         {
             CustomMessageBox.Show("请选择国服游戏目录，目录中应包含 game 文件夹。", "国服游戏", parentWindow: _window);
@@ -70,11 +272,12 @@ internal partial class MainWindowViewModel
 
         using var cancellation = new CancellationTokenSource();
         sdoCancellation = cancellation;
+        var launchedGame = false;
         try
         {
             if (SdoAreas.Count == 0) await LoadSdoAreas(cancellation.Token);
-            var area = await _window.Dispatcher.InvokeAsync(() => SdoAreas.FirstOrDefault(a => a.Areaid == SdoAreaId));
-            if (area == null) throw new InvalidOperationException("请选择要登录的大区。");
+            var area = await _window.Dispatcher.InvokeAsync(() => SdoAreas.FirstOrDefault(a => a.Areaid == DefaultSdoAreaId) ?? SdoAreas.FirstOrDefault());
+            if (area == null) throw new InvalidOperationException("无法获取国服区服信息，请检查网络后重试。");
             App.Settings.PatchPath ??= new DirectoryInfo(Path.Combine(Paths.RoamingPath, "patches"));
             if (action == AfterLoginAction.Repair)
             {
@@ -111,9 +314,9 @@ internal partial class MainWindowViewModel
             using var client = new SdoLoginClient();
             username = username?.Trim() ?? "";
             var saved = AccountManager.Accounts.FirstOrDefault(a => string.Equals(a.UserName, username, StringComparison.OrdinalIgnoreCase));
-            SdoSession session = null;
+            SdoSession session = preSession;
             var usedPassword = false;
-            if (IsFastLogin && saved != null && !string.IsNullOrEmpty(saved.FastLoginKey))
+            if (session == null && IsFastLogin && saved != null && !string.IsNullOrEmpty(saved.FastLoginKey))
             {
                 try { session = await client.FastLogin(username, saved.FastLoginKey, cancellation.Token); }
                 catch (SdoLoginException)
@@ -126,8 +329,8 @@ internal partial class MainWindowViewModel
             {
                 if (SdoLoginType == SdoLoginType.QrCode)
                 {
-                    session = await _window.Dispatcher.InvokeAsync(() =>
-                        new SdoQrLoginWindow(_window).Authenticate(client, IsFastLogin, cancellation.Token)).Task.Unwrap();
+                    session = await WaitForInlineQrSession(cancellation.Token).ConfigureAwait(false);
+                    await _window.Dispatcher.InvokeAsync(() => LoginCardTransitionerIndex = 0);
                 }
                 else
                 {
@@ -137,6 +340,7 @@ internal partial class MainWindowViewModel
                     usedPassword = true;
                 }
             }
+            StopInlineQrPreview();
             cancellation.Token.ThrowIfCancellationRequested();
             try
             {
@@ -173,12 +377,23 @@ internal partial class MainWindowViewModel
                 SdoArea = area,
                 OauthLogin = new Launcher.OauthLoginResult { SessionId = session.SessionId, Playable = true, TermsAccepted = true, MaxExpansion = Launcher.SdoMaxExpansion }
             };
-            if (await TryProcessLoginResult(result, false, action).ConfigureAwait(false) && (App.Settings.ExitLauncherAfterGameExit ?? true))
-                Environment.Exit(0);
+            if (await TryProcessLoginResult(result, false, action).ConfigureAwait(false))
+            {
+                launchedGame = true;
+                if (App.Settings.ExitLauncherAfterGameExit ?? true)
+                    Environment.Exit(0);
+            }
         }
         catch (OperationCanceledException)
         {
-            CustomMessageBox.Show("登录已取消或超时，请重试。", "盛趣登录", parentWindow: _window);
+            bool silent;
+            lock (qrLock)
+            {
+                silent = silentCancelPendingQr;
+                silentCancelPendingQr = false;
+            }
+            if (!silent)
+                CustomMessageBox.Show("登录已取消或超时，请重试。", "盛趣登录", parentWindow: _window);
         }
         catch (Exception ex)
         {
@@ -189,6 +404,11 @@ internal partial class MainWindowViewModel
                     ? ex.Message : "无法完成国服更新或登录，请检查网络连接后重试。";
             CustomMessageBox.Show(message, "盛趣登录", parentWindow: _window);
         }
-        finally { sdoCancellation = null; }
+        finally
+        {
+            sdoCancellation = null;
+            if (!launchedGame && SdoLoginType == SdoLoginType.QrCode)
+                StartInlineQrPreview();
+        }
     }
 }

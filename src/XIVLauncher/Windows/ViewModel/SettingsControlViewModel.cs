@@ -67,13 +67,6 @@ namespace XIVLauncher.Windows.ViewModel
                 "Please do not select the \"game\" or \"boot\" folder of your game installation, and choose the folder that contains these instead.");
             GamePathSafeguardRegionLoc = Loc.Localize("GamePathSafeguardRegionWarning",
                 "XIVLauncher does not support Chinese or Korean version of the game. Make sure this path indeed is for the international version.");
-            SteamCheckBoxLoc = Loc.Localize("FirstTimeSteamCheckBox", "Enable Steam integration");
-            OtpServerCheckBoxLoc = Loc.Localize("OtpServerCheckBox", "Enable XL Authenticator app/OTP macro support");
-            OtpServerTooltipLoc = Loc.Localize("OtpServerTooltip", "This will allow you to send your OTP code to XIVLauncher directly from your phone.\nClick \"Learn more\" to see how to set this up.");
-            LearnMoreLoc = Loc.Localize("LearnMore", "Learn More");
-            OtpLearnMoreTooltipLoc = Loc.Localize("OtpLearnMoreTooltipLoc", "Open a guide in your web browser.");
-            OtpAlwaysOnTopCheckBoxLoc = Loc.Localize("OtpAlwaysOnTopCheckBox", "Keep the OTP Window Always on Top");
-            OtpAlwaysOnTopTooltipLoc = Loc.Localize("OtpAlwaysOnTopTooltip", "This will keep the One Time Password Popup ontop of any window, even if it looses focus.");
             AdditionalArgumentsLoc = Loc.Localize("AdditionalArguments", "Additional launch arguments");
             ChooseDpiAwarenessLoc = Loc.Localize("ChooseDpiAwareness", "Game DPI Awareness");
             DpiAwarenessAwareLoc = Loc.Localize("DpiAwarenessAware", "Aware");
@@ -82,11 +75,8 @@ namespace XIVLauncher.Windows.ViewModel
             RunIntegrityCheckLoc = Loc.Localize("RunIntegrityCheck", "Run integrity check");
             RunIntegrityCheckTooltipLoc =
                 Loc.Localize("RunIntegrityCheckTooltip", "Run integrity check on game files.");
-            AutoStartSteamLoc = Loc.Localize("AutoStartSteam", "Start Steam when starting XIVLauncher");
-            AutoStartSteamTooltipLoc = Loc.Localize("AutoStartSteamTooltip", "Whenever you open XIVLauncher, it will check if Steam is running and start it if it isn't.\nYou will automatically show as \"Playing\" on Steam.");
 
             SettingsGameSettingsLoc = Loc.Localize("SettingsGameSettings", "Game Settings");
-            ChooseLanguageLoc = Loc.Localize("ChooseLanguage", "Please select which language you want to load the game with.");
             ChooseLauncherLanguageLoc = Loc.Localize("ChooseLauncherLanguage", "Please select the launcher language, requires a restart.");
             LauncherLanguageHelpCtaLoc = Loc.Localize("LauncherLanguageHelpCtaLoc",
                 "Notice any mistakes? You can help out translating the launcher! Just click here!");
@@ -109,10 +99,6 @@ namespace XIVLauncher.Windows.ViewModel
             InGameAddonInjectionDelayLoc = Loc.Localize("InGameAddonInjectionDelayLoc", "Addon Injection Delay");
             InGameAddonInjectionDelayDescriptionLoc = Loc.Localize("InGameAddonInjectionDelayDescriptionLoc",
                 "Delay the injection of the in-game addon. This allows you to hide it from e.g. OBS and Discord, since they will inject before it does.");
-            InGameAddonBranchSwitcherDescriptionLoc = Loc.Localize("InGameAddonBranchSwitcherDescriptionLoc",
-                "Dalamud has multiple release channels. Click the button below to switch between them.\nThis can be used to test new features or opt into beta testing releases for new patches.");
-            InGameAddonBranchSwitcherCurrentBranchLoc = Loc.Localize("InGameAddonBranchSwitcherCurrentBranchLoc",
-                "Currently selected branch: ");
 
             InGameAddonLoadMethodLoc = Loc.Localize("InGameAddonLoadMethodLoc",
                 "Choose how to load Dalamud.");
@@ -140,13 +126,9 @@ namespace XIVLauncher.Windows.ViewModel
             OpenFaqLoc = Loc.Localize("OpenFaq", "Open FAQ");
             StartBackupToolLoc = Loc.Localize("StartBackupTool", "Start Backup Tool");
             StartOriginalLauncherLoc = Loc.Localize("StartOriginalLauncher", "Start Original Launcher");
-            IsFreeTrialLoc = Loc.Localize("IsFreeTrial", "Using free trial account");
 
             OpenAdvancedSettingsLoc = Loc.Localize("OpenAdvancedSettings", "Open Advanced Settings");
             OpenAdvancedSettingsTipLoc = Loc.Localize("OpenAdvancedSettingsTip", "Opens some settings for advanced users. Please only use these if you know what you're doing.");
-
-            OpenDalamudBranchSwitcherLoc = Loc.Localize("OpenDalamudBranchSwitcher", "Switch Dalamud Branch");
-            OpenDalamudBranchSwitcherTipLoc = Loc.Localize("OpenDalamudBranchSwitcherTip", "Open an interface that lets you opt into testing releases for Dalamud.");
 
             PluginDisabledTagLoc = Loc.Localize("DisabledPlugin", " (disabled)");
         }
@@ -158,13 +140,6 @@ namespace XIVLauncher.Windows.ViewModel
         public string GamePathLoc { get; private set; }
         public string GamePathSafeguardLoc { get; private set; }
         public string GamePathSafeguardRegionLoc { get; private set; }
-        public string SteamCheckBoxLoc { get; private set; }
-        public string OtpServerCheckBoxLoc { get; private set; }
-        public string OtpServerTooltipLoc { get; private set; }
-        public string LearnMoreLoc { get; private set; }
-        public string OtpLearnMoreTooltipLoc { get; private set; }
-        public string OtpAlwaysOnTopCheckBoxLoc { get; private set; }
-        public string OtpAlwaysOnTopTooltipLoc { get; private set; }
         public string AdditionalArgumentsLoc { get; private set; }
         public string ChooseDpiAwarenessLoc { get; private set; }
         public string ChooseDpiAwarenessHintLoc { get; private set; }
@@ -172,11 +147,8 @@ namespace XIVLauncher.Windows.ViewModel
         public string DpiAwarenessUnawareLoc { get; private set; }
         public string RunIntegrityCheckLoc { get; private set; }
         public string RunIntegrityCheckTooltipLoc { get; private set; }
-        public string AutoStartSteamLoc { get; private set; }
-        public string AutoStartSteamTooltipLoc { get; private set; }
 
         public string SettingsGameSettingsLoc { get; private set; }
-        public string ChooseLanguageLoc { get; private set; }
         public string ChooseLauncherLanguageLoc { get; private set; }
         public string LauncherLanguageHelpCtaLoc { get; private set; }
         public string LauncherLanguageNoticeLoc { get; private set; }
@@ -198,8 +170,6 @@ namespace XIVLauncher.Windows.ViewModel
         public string InGameAddonLoadMethodDllInjectLoc { get; private set; }
         public string InGameAddonLoadMethodEntryPointDescriptionLoc { get; private set; }
         public string InGameAddonLoadMethodDllInjectDescriptionLoc { get; private set; }
-        public string InGameAddonBranchSwitcherDescriptionLoc { get; private set; }
-        public string InGameAddonBranchSwitcherCurrentBranchLoc { get; private set; }
 
         public string SettingsPatchingLoc { get; private set; }
         public string AskBeforePatchLoc { get; private set; }
@@ -215,11 +185,8 @@ namespace XIVLauncher.Windows.ViewModel
         public string OpenFaqLoc { get; private set; }
         public string StartBackupToolLoc { get; private set; }
         public string StartOriginalLauncherLoc { get; private set; }
-        public string IsFreeTrialLoc { get; private set; }
         public string OpenAdvancedSettingsLoc { get; private set; }
         public string OpenAdvancedSettingsTipLoc { get; private set; }
-        public string OpenDalamudBranchSwitcherLoc { get; private set; }
-        public string OpenDalamudBranchSwitcherTipLoc { get; private set; }
 
         public string PluginDisabledTagLoc { get; private set; }
     }

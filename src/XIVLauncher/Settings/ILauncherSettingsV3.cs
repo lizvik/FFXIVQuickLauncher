@@ -19,8 +19,6 @@ namespace XIVLauncher.Settings
         string AdditionalInjectorArgs { get; set; }
         bool InGameAddonEnabled { get; set; }
         DalamudLoadMethod? InGameAddonLoadMethod { get; set; }
-        bool OtpServerEnabled { get; set; }
-        bool OtpAlwaysOnTopEnabled { get; set; }
         ClientLanguage? Language { get; set; }
         LauncherLanguage? LauncherLanguage { get; set; }
         string CurrentAccountId { get; set; }
@@ -40,13 +38,8 @@ namespace XIVLauncher.Settings
         int? VersionUpgradeLevel { get; set; }
         bool? TreatNonZeroExitCodeAsFailure { get; set; }
         bool? ExitLauncherAfterGameExit { get; set; }
-        bool? IsFt { get; set; }
         string DalamudRolloutBucket { get; set; }
-        bool? AutoStartSteam { get; set; }
         bool? ForceNorthAmerica { get; set; }
-
-        string? DalamudBetaKind { get; set; }
-        string? DalamudBetaKey { get; set; }
 
         PreserveWindowPosition.WindowPlacement? MainWindowPlacement { get; set; }
 

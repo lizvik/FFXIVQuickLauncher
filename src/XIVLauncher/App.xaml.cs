@@ -154,20 +154,7 @@ namespace XIVLauncher
                     GlobalSteamTicket = Convert.FromBase64String(CommandLine.SteamTicket);
                 }
 
-                if (CommandLine.ClientLanguage != null)
-                {
-                    App.Settings.Language = CommandLine.ClientLanguage;
-                }
-
-                if (!string.IsNullOrEmpty(CommandLine.DalamudBetaKind))
-                {
-                    Settings.DalamudBetaKind = CommandLine.DalamudBetaKind;
-                }
-
-                if (!string.IsNullOrEmpty(CommandLine.DalamudBetaKey))
-                {
-                    Settings.DalamudBetaKey = CommandLine.DalamudBetaKey;
-                }
+                App.Settings.Language = ClientLanguage.ChineseSimplified;
             }
             catch (Exception ex)
             {
@@ -206,8 +193,6 @@ namespace XIVLauncher
                         UniqueIdCache,
                         Settings.DalamudRolloutBucket);
 
-                    this.mainWindow.SettingsControl.SetUpdater(DalamudUpdater);
-
                     if (this.dalamudRunnerOverride != null)
                     {
                         DalamudUpdater.RunnerOverride = this.dalamudRunnerOverride;
@@ -223,9 +208,7 @@ namespace XIVLauncher
 
                     overlayReady.Wait();
 
-                    DalamudUpdater.Run(
-                        Settings.DalamudBetaKind,
-                        Settings.DalamudBetaKey);
+                    DalamudUpdater.Run(null, null);
                 }
                 catch (Exception ex)
                 {
@@ -416,9 +399,6 @@ namespace XIVLauncher
             try
             {
                 Steam = new WindowsSteam();
-
-                if (Settings.AutoStartSteam.GetValueOrDefault(false))
-                    Steam.KickoffAsyncStartup(Settings.IsFt.GetValueOrDefault(false) ? Constants.STEAM_FT_APP_ID : Constants.STEAM_APP_ID);
             }
             catch (Exception ex)
             {

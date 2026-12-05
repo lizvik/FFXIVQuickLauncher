@@ -1,4 +1,4 @@
-﻿<Window
+<Window
     x:Class="XIVLauncher.Windows.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -10,20 +10,19 @@
     xmlns:viewModel="clr-namespace:XIVLauncher.Windows.ViewModel"
     xmlns:game="clr-namespace:XIVLauncher.Common.Game;assembly=XIVLauncher.Common"
     mc:Ignorable="d"
-    Title="XIVLauncher"
-    Width="845"
-    Height="500" MinHeight="500" MinWidth="845"
+    Title="XIVLauncherCN"
+    Width="700"
+    Height="376"
     ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
     Icon="pack://application:,,,/Resources/dalamud_icon.ico"
     TextElement.Foreground="{DynamicResource MaterialDesignBody}"
     Background="{DynamicResource MaterialDesignPaper}"
     TextElement.FontWeight="Medium" Closing="MainWindow_OnClosing"
-    FontFamily="pack://application:,,,/MaterialDesignThemes.Wpf;component/Resources/Roboto/#Roboto"
     d:DataContext="{d:DesignInstance viewModel:MainWindowViewModel}">
 
     <Window.Resources>
-        <system:Double x:Key="BannerCardWidth">544</system:Double>
-        <system:Double x:Key="BannerCardHeight">270</system:Double>
+        <system:Double x:Key="BannerCardWidth">399</system:Double>
+        <system:Double x:Key="BannerCardHeight">213</system:Double>
     </Window.Resources>
 
     <Grid>
@@ -34,7 +33,7 @@
                     <materialDesign:FadeWipe />
                 </materialDesign:TransitionerSlide.ForwardWipe>
                 <windows:SettingsControl x:Name="SettingsControl"
-                                         SettingsDismissed="SettingsControl_OnSettingsDismissed" CloseMainWindowGracefully="SettingsControl_OnCloseMainWindowGracefully"/>
+                                         SettingsDismissed="SettingsControl_OnSettingsDismissed" />
             </materialDesign:TransitionerSlide>
 
             <materialDesign:TransitionerSlide>
@@ -99,9 +98,11 @@
                                 Grid.Row="1"
                                 Grid.Column="0"
                                 Margin="0 10 0 0"
-                                VerticalAlignment="Stretch"
+                                Height="94"
                                 HorizontalAlignment="Left" Width="{DynamicResource BannerCardWidth}">
-                                <ListView x:Name="NewsListView" MouseUp="NewsListView_OnMouseUp">
+                                <ListView x:Name="NewsListView"
+                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                          MouseUp="NewsListView_OnMouseUp">
                                     <ListView.ItemTemplate>
                                         <DataTemplate x:Name="SingleLineDataTemplate"
                                                       DataType="game:News">
@@ -143,214 +144,268 @@
                                 </ListView>
                             </materialDesign:Card>
 
-                            <StackPanel
-                                Grid.Row="1"
-                                Grid.Column="1"
-                                Orientation="Horizontal"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Bottom"
-                                Panel.ZIndex="1"
-                                Margin="0,0,0,10">
-                                <Button
-                                    x:Name="QueueButton" Visibility="Collapsed"
-                                    Style="{DynamicResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
-                                    Focusable="False"
-                                    ToolTip="{Binding MaintenanceQueue}"
-                                    Margin="0" Height="50" Width="50"
-                                    Click="QueueButton_OnClick">
-                                    <StackPanel Orientation="Vertical"
-                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                        <materialDesign:PackIcon Kind="Update"
-                                                                 Height="Auto" Width="Auto" />
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    Style="{DynamicResource MaterialDesignFlatButton}"
-                                    HorizontalAlignment="Left"
-                                    Focusable="False"
-                                    ToolTip="{Binding WorldStatusLoc}"
-                                    Margin="0" Height="50" Width="50"
-                                    Click="WorldStatusButton_Click">
-                                    <StackPanel Orientation="Vertical"
-                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                        <materialDesign:PackIcon Kind="Earth" Height="Auto"
-                                                                 Width="Auto" Foreground="{Binding WorldStatusIconColor}"/>
-                                    </StackPanel>
-                                </Button>
-
-                                <Button
-                                    x:Name="SettingsButton"
-                                    Style="{DynamicResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
-                                    Focusable="False"
-                                    ToolTip="{Binding SettingsLoc}"
-                                    Margin="0" Height="50" Width="50"
-                                    Command="{x:Static materialDesign:Transitioner.MovePreviousCommand}">
-                                    <StackPanel Orientation="Vertical"
-                                                HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
-                                        <materialDesign:PackIcon Kind="Gear"
-                                                                 Height="Auto" Width="Auto" />
-                                    </StackPanel>
-                                </Button>
-                            </StackPanel>
-
-                            <materialDesign:Card
+                            <Grid
                                 Grid.Row="0"
-                                Grid.Column="1"
                                 Grid.RowSpan="2"
+                                Grid.Column="1"
                                 Width="255"
-                                Margin="0"
                                 HorizontalAlignment="Right"
-                                VerticalAlignment="Stretch"
-                                KeyDown="Card_KeyDown">
-                                <materialDesign:Transitioner SelectedIndex="{Binding LoginCardTransitionerIndex}">
-                                    <materialDesign:TransitionerSlide>
-                                        <materialDesign:TransitionerSlide.ForwardWipe>
-                                            <materialDesign:FadeWipe />
-                                        </materialDesign:TransitionerSlide.ForwardWipe>
+                                VerticalAlignment="Stretch">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
 
-                                        <DockPanel
-                                            Margin="22,10,22,10">
-                                            <TextBlock Text="{Binding IsLoggingInLoc}"
-                                                       DockPanel.Dock="Top"
-                                                       HorizontalAlignment="Stretch"
-                                                       VerticalAlignment="Top"
-                                                       TextAlignment="Center"
-                                                       Margin="0,50,0,0"/>
-                                            <ProgressBar
-                                                DockPanel.Dock="Top"
-                                                HorizontalAlignment="Stretch"
-                                                VerticalAlignment="Top"
-                                                Style="{StaticResource MaterialDesignCircularProgressBar}"
-                                                Value="0"
-                                                IsIndeterminate="True" Height="30" Width="30" Margin="0 18 0 0" />
-                                            <Button DockPanel.Dock="Bottom" Content="取消登录" Margin="0,18,0,0" Click="CancelSdoLogin_OnClick" />
-                                        </DockPanel>
+                                <materialDesign:Card
+                                    Grid.Row="0"
+                                    Margin="0"
+                                    HorizontalAlignment="Stretch"
+                                    VerticalAlignment="Stretch"
+                                    KeyDown="Card_KeyDown">
+                                    <materialDesign:Transitioner SelectedIndex="{Binding LoginCardTransitionerIndex}"
+                                                                 VerticalAlignment="Stretch">
+                                        <materialDesign:TransitionerSlide>
+                                            <materialDesign:TransitionerSlide.ForwardWipe>
+                                                <materialDesign:FadeWipe />
+                                            </materialDesign:TransitionerSlide.ForwardWipe>
 
-                                    </materialDesign:TransitionerSlide>
-
-                                    <materialDesign:TransitionerSlide>
-                                        <materialDesign:TransitionerSlide.BackwardWipe>
-                                            <materialDesign:FadeWipe />
-                                        </materialDesign:TransitionerSlide.BackwardWipe>
-
-                                        <StackPanel
-                                            Margin="22,10,22,10">
-                                            <TextBox
-                                                x:Name="LoginUsername"
-                                                HorizontalAlignment="Stretch"
-                                                Height="24"
-                                                TextWrapping="Wrap"
-                                                VerticalAlignment="Top"
-                                                materialDesign:HintAssist.Hint="盛趣账号"
-                                                Text="{Binding Username}" />
-                                            <PasswordBox
-                                                x:Name="LoginPassword"
-                                                HorizontalAlignment="Stretch"
-                                                Height="24"
-                                                Margin="0,4,0,0"
-                                                VerticalAlignment="Top"
-                                                PasswordChanged="LoginPassword_OnPasswordChanged"
-                                                materialDesign:HintAssist.Hint="密码" />
-
-                                            <CheckBox
-                                                Content="{Binding AutoLoginLoc}"
-                                                HorizontalAlignment="Left"
-                                                Margin="0,14,0,0"
-                                                VerticalAlignment="Top"
-                                                x:Name="AutoLoginCheckBox"
-                                                IsChecked="{Binding IsAutoLogin}" />
-                                            <ComboBox Margin="0,4,0,0" SelectedIndex="{Binding SdoLoginTypeIndex}">
-                                                <ComboBoxItem>密码登录</ComboBoxItem>
-                                                <ComboBoxItem>叨鱼扫码</ComboBoxItem>
-                                            </ComboBox>
-                                            <ComboBox Margin="0,4,0,0" ItemsSource="{Binding SdoAreas}"
-                                                      DisplayMemberPath="AreaName" SelectedValuePath="Areaid"
-                                                      SelectedValue="{Binding SdoAreaId}" materialDesign:HintAssist.Hint="登录大区" />
-                                            <CheckBox Margin="0,4,0,0" Content="保存密码" IsChecked="{Binding SaveSdoPassword}" />
-                                            <CheckBox Margin="0,4,0,0" Content="快速登录" IsChecked="{Binding IsFastLogin}"
-                                                      ToolTip="保存登录密钥，下次优先快速登录；密钥失效时使用所选登录方式。" />
-                                            <StackPanel Orientation="Horizontal"
+                                            <DockPanel
+                                                Margin="30,18,30,18">
+                                                <TextBlock Text="{Binding IsLoggingInLoc}"
+                                                           DockPanel.Dock="Top"
+                                                           HorizontalAlignment="Stretch"
+                                                           VerticalAlignment="Top"
+                                                           TextAlignment="Center"
+                                                           Margin="0,56,0,0"/>
+                                                <ProgressBar
+                                                    DockPanel.Dock="Top"
+                                                    HorizontalAlignment="Stretch"
+                                                    VerticalAlignment="Top"
+                                                    Style="{StaticResource MaterialDesignCircularProgressBar}"
+                                                    Value="0"
+                                                    IsIndeterminate="True" Height="30" Width="30" Margin="0 18 0 0" />
+                                                <Button DockPanel.Dock="Bottom"
                                                         HorizontalAlignment="Center"
-                                                        VerticalAlignment="Top"
-                                                        Width="160" Margin="0,18,0,0">
-                                                <Button
-                                                    Content="{Binding LoginLoc}"
-                                                    Command="{Binding Path=StartLoginCommand}"
-                                                    Margin="0,0,0,0" Width="84"
-                                                    ToolTip="{Binding LoginTooltipLoc}"
-                                                    MouseRightButtonUp="LoginButton_OnMouseRightButtonUp"/>
+                                                        VerticalAlignment="Bottom"
+                                                        Content="取消登录"
+                                                        Margin="0,0,0,0"
+                                                        Click="CancelSdoLogin_OnClick" />
+                                            </DockPanel>
 
-                                                <materialDesign:PopupBox x:Name="LaunchOptionsPopupBox"
-                                                                         PopupMode="Click"
-                                                                         PlacementMode="BottomAndAlignCentres"
-                                                                         StaysOpen="False"
-                                                                         HorizontalAlignment="Left"
-                                                                         VerticalAlignment="Center"
-                                                                         Margin="0,0,7,0"
-                                                                         ToolTip="{Binding Path=LaunchOptionsLoc}">
+                                        </materialDesign:TransitionerSlide>
 
-                                                    <materialDesign:PopupBox.ToggleContent>
-                                                        <Border Margin="0,0,0,0"
-                                                                BorderBrush="{DynamicResource PrimaryHueMidBrush}"
-                                                                BorderThickness="1"
-                                                                CornerRadius="2">
-                                                            <Border.Effect>
-                                                                <DropShadowEffect BlurRadius="2"
-                                                                        Opacity="0.4"
-                                                                        ShadowDepth="2"
-                                                                        Direction="315" />
-                                                            </Border.Effect>
+                                        <materialDesign:TransitionerSlide>
+                                            <materialDesign:TransitionerSlide.BackwardWipe>
+                                                <materialDesign:FadeWipe />
+                                            </materialDesign:TransitionerSlide.BackwardWipe>
 
-                                                            <StackPanel Orientation="Horizontal">
-                                                                <materialDesign:PackIcon Kind="ChevronDoubleDown"
-                                                                        Background="{DynamicResource PrimaryHueMidBrush}"
-                                                                        Foreground="White" Height="30" />
-                                                            </StackPanel>
-                                                        </Border>
-                                                    </materialDesign:PopupBox.ToggleContent>
+                                            <DockPanel
+                                                Margin="30,0,30,0"
+                                                VerticalAlignment="Stretch">
+                                                <ComboBox
+                                                    DockPanel.Dock="Top"
+                                                    x:Name="LoginTypeSelection"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,12,0,0"
+                                                    Height="24"
+                                                    VerticalAlignment="Top"
+                                                    SelectedIndex="{Binding SdoLoginTypeIndex}"
+                                                    SelectionChanged="LoginTypeSelection_OnSelectionChanged"
+                                                    materialDesign:HintAssist.Hint="选择登录方式">
+                                                    <ComboBoxItem>密码登录</ComboBoxItem>
+                                                    <ComboBoxItem>叨鱼扫码</ComboBoxItem>
+                                                </ComboBox>
+                                                <TextBox
+                                                    DockPanel.Dock="Top"
+                                                    x:Name="LoginUsername"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,10,0,0"
+                                                    Height="24"
+                                                    TextWrapping="Wrap"
+                                                    VerticalAlignment="Top"
+                                                    materialDesign:HintAssist.Hint="盛趣账号"
+                                                    Text="{Binding Username}"
+                                                    Cursor="IBeam" />
+                                                <PasswordBox
+                                                    DockPanel.Dock="Top"
+                                                    x:Name="LoginPassword"
+                                                    HorizontalAlignment="Stretch"
+                                                    Height="24"
+                                                    Margin="0,10,0,0"
+                                                    VerticalAlignment="Top"
+                                                    PasswordChanged="LoginPassword_OnPasswordChanged"
+                                                    materialDesign:HintAssist.Hint="密码"
+                                                    Cursor="IBeam" />
+                                                <CheckBox
+                                                    DockPanel.Dock="Top"
+                                                    x:Name="SavePasswordCheckBox"
+                                                    Content="保存密码"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,10,0,0"
+                                                    VerticalAlignment="Top"
+                                                    IsChecked="{Binding SaveSdoPassword}" />
+                                                <CheckBox
+                                                    DockPanel.Dock="Top"
+                                                    x:Name="FastLoginCheckBox"
+                                                    Visibility="Collapsed"
+                                                    Content="快速登录"
+                                                    HorizontalAlignment="Stretch"
+                                                    Margin="0,6,0,0"
+                                                    VerticalAlignment="Top"
+                                                    IsChecked="{Binding IsFastLogin}"
+                                                    ToolTip="保存登录密钥，下次优先快速登录；密钥失效时使用所选登录方式。" />
+                                                <StackPanel Orientation="Horizontal"
+                                                            HorizontalAlignment="Center"
+                                                            VerticalAlignment="Bottom"
+                                                            Margin="0,0,0,10" DockPanel.Dock="Bottom">
+                                                    <Button
+                                                        Content="{Binding LoginLoc}"
+                                                        Command="{Binding Path=StartLoginCommand}"
+                                                        Margin="0,0,0,0" Width="84"
+                                                        ToolTip="{Binding LoginTooltipLoc}"
+                                                        MouseRightButtonUp="LoginButton_OnMouseRightButtonUp"/>
 
-                                                    <materialDesign:PopupBox.PopupContent>
-                                                        <Menu>
+                                                    <materialDesign:PopupBox x:Name="LaunchOptionsPopupBox"
+                                                                             PopupMode="Click"
+                                                                             PlacementMode="BottomAndAlignCentres"
+                                                                             StaysOpen="False"
+                                                                             HorizontalAlignment="Left"
+                                                                             VerticalAlignment="Center"
+                                                                             Margin="0,0,7,0"
+                                                                             ToolTip="{Binding Path=LaunchOptionsLoc}">
 
-                                                            <Menu.ItemsPanel>
-                                                                <ItemsPanelTemplate>
-                                                                    <StackPanel />
-                                                                </ItemsPanelTemplate>
-                                                            </Menu.ItemsPanel>
-                                                            <MenuItem Header="{Binding LoginRepairLoc}"
-                                                                      Command="{Binding Path=LoginRepairCommand}" />
-                                                            <Separator />
-                                                            <MenuItem Header="{Binding LoginNoDalamudLoc}"
-                                                                      Command="{Binding Path=LoginNoDalamudCommand}" />
-                                                            <MenuItem Header="{Binding LoginNoPluginsLoc}"
-                                                                      Command="{Binding Path=LoginNoPluginsCommand}" />
-                                                            <MenuItem Header="{Binding LoginNoThirdLoc}"
-                                                                      Command="{Binding Path=LoginNoThirdCommand}" />
-                                                            <Separator />
-                                                            <MenuItem Header="{Binding LoginNoStartLoc}"
-                                                                      Command="{Binding Path=LoginNoStartCommand}" />
-                                                        </Menu>
-                                                    </materialDesign:PopupBox.PopupContent>
-                                                </materialDesign:PopupBox>
-                                                <Button HorizontalAlignment="Left"
-                                                        x:Name="AccountSwitcherButton" Margin="0 0 0 0"
-                                                        Background="{DynamicResource PrimaryHueMidBrush}"
-                                                        BorderBrush="{DynamicResource PrimaryHueMidBrush}"
-                                                        ToolTip="{Binding OpenAccountSwitcherLoc}"
-                                                        Click="AccountSwitcherButton_OnClick">
-                                                    <StackPanel Orientation="Horizontal" Margin="0">
-                                                        <materialDesign:PackIcon
-                                                            Kind="AccountGroup" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </StackPanel>
-                                        </StackPanel>
+                                                        <materialDesign:PopupBox.ToggleContent>
+                                                            <Border Margin="0,0,0,0"
+                                                                    BorderBrush="{DynamicResource PrimaryHueMidBrush}"
+                                                                    BorderThickness="1"
+                                                                    CornerRadius="2">
+                                                                <Border.Effect>
+                                                                    <DropShadowEffect BlurRadius="2"
+                                                                            Opacity="0.4"
+                                                                            ShadowDepth="2"
+                                                                            Direction="315" />
+                                                                </Border.Effect>
 
-                                    </materialDesign:TransitionerSlide>
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <materialDesign:PackIcon Kind="ChevronDoubleDown"
+                                                                            Background="{DynamicResource PrimaryHueMidBrush}"
+                                                                            Foreground="White" Height="30" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </materialDesign:PopupBox.ToggleContent>
 
-                                </materialDesign:Transitioner>
-                            </materialDesign:Card>
+                                                        <materialDesign:PopupBox.PopupContent>
+                                                            <Menu>
+
+                                                                <Menu.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel />
+                                                                    </ItemsPanelTemplate>
+                                                                </Menu.ItemsPanel>
+                                                                <MenuItem Header="{Binding LoginRepairLoc}"
+                                                                          Command="{Binding Path=LoginRepairCommand}" />
+                                                                <Separator />
+                                                                <MenuItem Header="{Binding LoginNoDalamudLoc}"
+                                                                          Command="{Binding Path=LoginNoDalamudCommand}" />
+                                                                <MenuItem Header="{Binding LoginNoPluginsLoc}"
+                                                                          Command="{Binding Path=LoginNoPluginsCommand}" />
+                                                                <MenuItem Header="{Binding LoginNoThirdLoc}"
+                                                                          Command="{Binding Path=LoginNoThirdCommand}" />
+                                                                <Separator />
+                                                                <MenuItem Header="{Binding LoginNoStartLoc}"
+                                                                          Command="{Binding Path=LoginNoStartCommand}" />
+                                                            </Menu>
+                                                        </materialDesign:PopupBox.PopupContent>
+                                                    </materialDesign:PopupBox>
+                                                    <Button HorizontalAlignment="Left"
+                                                            x:Name="AccountSwitcherButton" Margin="0 0 0 0"
+                                                            Background="{DynamicResource PrimaryHueMidBrush}"
+                                                            BorderBrush="{DynamicResource PrimaryHueMidBrush}"
+                                                            ToolTip="{Binding OpenAccountSwitcherLoc}"
+                                                            Click="AccountSwitcherButton_OnClick">
+                                                        <StackPanel Orientation="Horizontal" Margin="0">
+                                                            <materialDesign:PackIcon
+                                                                Kind="AccountGroup" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                </StackPanel>
+                                                <Grid x:Name="QrCodePanel"
+                                                      Visibility="Collapsed"
+                                                      HorizontalAlignment="Center"
+                                                      VerticalAlignment="Center"
+                                                      Cursor="Hand"
+                                                      ToolTip="{Binding QrCodeStatusText}"
+                                                      MouseLeftButtonUp="QrCodePanel_OnMouseLeftButtonUp">
+                                                    <Border Background="White"
+                                                            CornerRadius="4"
+                                                            Padding="2"
+                                                            Width="150"
+                                                            Height="150">
+                                                        <Image Source="{Binding QrCodeImage}"
+                                                               Stretch="Uniform"
+                                                               RenderOptions.BitmapScalingMode="NearestNeighbor" />
+                                                    </Border>
+                                                    <Border Background="#CC222222"
+                                                            CornerRadius="4"
+                                                            Width="150"
+                                                            Height="150"
+                                                            Visibility="{Binding QrCodeOverlayVisibility}">
+                                                        <TextBlock Text="{Binding QrCodeStatusText}"
+                                                                   Foreground="White"
+                                                                   FontSize="12"
+                                                                   TextWrapping="Wrap"
+                                                                   TextAlignment="Center"
+                                                                   HorizontalAlignment="Center"
+                                                                   VerticalAlignment="Center"
+                                                                   Margin="8" />
+                                                    </Border>
+                                                </Grid>
+                                            </DockPanel>
+
+                                        </materialDesign:TransitionerSlide>
+
+                                    </materialDesign:Transitioner>
+                                </materialDesign:Card>
+
+                                <StackPanel
+                                    Grid.Row="1"
+                                    Orientation="Horizontal"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="0,6,0,0">
+                                    <Button
+                                        x:Name="QueueButton" Visibility="Collapsed"
+                                        Style="{DynamicResource MaterialDesignFlatButton}"
+                                        Focusable="False"
+                                        ToolTip="{Binding MaintenanceQueue}"
+                                        Margin="4,0" Padding="0" Height="36" Width="48"
+                                        Click="QueueButton_OnClick">
+                                        <materialDesign:PackIcon Kind="Update"
+                                                                 Height="24" Width="24" />
+                                    </Button>
+
+                                    <Button
+                                        Style="{DynamicResource MaterialDesignFlatButton}"
+                                        Focusable="False"
+                                        ToolTip="{Binding WorldStatusLoc}"
+                                        Margin="4,0" Padding="0" Height="36" Width="48"
+                                        Click="WorldStatusButton_Click">
+                                        <materialDesign:PackIcon Kind="Earth" Height="24"
+                                                                 Width="24" Foreground="{Binding WorldStatusIconColor}"/>
+                                    </Button>
+
+                                    <Button
+                                        x:Name="SettingsButton"
+                                        Style="{DynamicResource MaterialDesignFlatButton}"
+                                        Focusable="False"
+                                        ToolTip="{Binding SettingsLoc}"
+                                        Margin="4,0" Padding="0" Height="36" Width="48"
+                                        Command="{x:Static materialDesign:Transitioner.MovePreviousCommand}">
+                                        <materialDesign:PackIcon Kind="Gear"
+                                                                 Height="24" Width="24" />
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
                         </Grid>
 
                         <materialDesign:DialogHost
