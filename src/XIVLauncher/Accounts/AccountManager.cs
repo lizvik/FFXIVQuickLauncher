@@ -90,6 +90,7 @@ namespace XIVLauncher.Accounts
             if (!SharesSavedPassword(account))
             {
                 account.Password = string.Empty;
+                account.FastLoginKey = string.Empty;
             }
 
             Accounts.Remove(account);

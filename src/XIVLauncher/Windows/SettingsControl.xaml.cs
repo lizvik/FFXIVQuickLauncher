@@ -389,12 +389,10 @@ namespace XIVLauncher.Windows
         private void GamePathEntry_OnTextChanged(object sender, TextChangedEventArgs e)
         {
             var isBootOrGame = false;
-            var mightBeNonInternationalVersion = false;
 
             try
             {
                 isBootOrGame = !GameHelpers.LetChoosePath(ViewModel.GamePath);
-                mightBeNonInternationalVersion = GameHelpers.CanMightNotBeInternationalClient(ViewModel.GamePath);
             }
             catch (Exception ex)
             {
@@ -404,11 +402,6 @@ namespace XIVLauncher.Windows
             if (isBootOrGame)
             {
                 GamePathSafeguardText.Text = ViewModel.GamePathSafeguardLoc;
-                GamePathSafeguardText.Visibility = Visibility.Visible;
-            }
-            else if (mightBeNonInternationalVersion)
-            {
-                GamePathSafeguardText.Text = ViewModel.GamePathSafeguardRegionLoc;
                 GamePathSafeguardText.Visibility = Visibility.Visible;
             }
             else

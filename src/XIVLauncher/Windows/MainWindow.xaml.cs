@@ -78,6 +78,12 @@ namespace XIVLauncher.Windows
             });
 
             Model.ReloadHeadlines += () => Task.Run(SetupHeadlines);
+            Loaded += async (_, _) =>
+            {
+                try { await Model.LoadSdoAreas(); }
+                catch { CustomMessageBox.Show("无法获取国服大区列表，请检查网络；点击登录时会重试。", "国服大区", parentWindow: this); }
+            };
+
 
             NewsListView.ItemsSource = new List<News>
             {
@@ -290,7 +296,7 @@ namespace XIVLauncher.Windows
                 App.Settings.AutologinEnabled = false;
             }
 
-            if ((App.Settings.AutologinEnabled || App.GlobalIsAutologin) && !App.GlobalIsDisableAutologin && savedAccount is { SavePassword: true } && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            if ((App.Settings.AutologinEnabled || App.GlobalIsAutologin) && !App.GlobalIsDisableAutologin && savedAccount != null && (savedAccount.SavePassword || savedAccount.FastLoginEnabled) && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 Log.Information("Engaging Autologin...");
                 Model.TryLogin(savedAccount.UserName, savedAccount.Password,
@@ -575,6 +581,10 @@ namespace XIVLauncher.Windows
         private void SwitchAccount(XivAccount account, bool saveAsCurrent)
         {
             Model.Username = account.UserName;
+            Model.SdoLoginType = account.SdoLoginType;
+            Model.SdoAreaId = account.SdoAreaId;
+            Model.IsFastLogin = account.FastLoginEnabled;
+            Model.SaveSdoPassword = account.SavePassword;
             Model.IsOtp = account.UseOtp;
             Model.IsSteam = account.UseSteamServiceAccount;
             Model.IsAutoLogin = App.Settings.AutologinEnabled;
@@ -608,6 +618,8 @@ namespace XIVLauncher.Windows
                 UniqueId = "0"
             }, false, false, false, false).ConfigureAwait(false);
         }
+
+        private void CancelSdoLogin_OnClick(object sender, RoutedEventArgs e) => Model.CancelSdoLogin();
 
         private void LoginPassword_OnPasswordChanged(object sender, RoutedEventArgs e)
         {

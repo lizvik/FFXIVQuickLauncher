@@ -3,6 +3,7 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
   <ItemGroup>
+    <PackageVersion Include="System.Management" Version="8.0.0" />
     <PackageVersion Include="CommandLineParser" Version="2.9.1" />
     <PackageVersion Include="AdysTech.CredentialManager" Version="1.8.0" />
     <PackageVersion Include="CheapLoc" Version="1.1.6" />

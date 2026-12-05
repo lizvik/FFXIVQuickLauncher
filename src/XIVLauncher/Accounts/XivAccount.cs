@@ -7,79 +7,39 @@ namespace XIVLauncher.Accounts
 {
     public class XivAccount
     {
-        private const string CREDS_PREFIX_OLD = "FINAL FANTASY XIV";
-        private const string CREDS_PREFIX_NEW = "XIVLAUNCHER";
-
         [JsonIgnore]
         public string Id => $"{UserName}-{UseOtp}-{UseSteamServiceAccount}";
-
         public override string ToString() => Id;
-
         public string UserName { get; private set; }
+        public string SdoAreaId { get; set; } = "1";
+        public XIVLauncher.Common.Game.SdoLoginType SdoLoginType { get; set; }
+        public bool FastLoginEnabled { get; set; } = true;
 
         [JsonIgnore]
         public string Password
         {
-            get
+            get => ReadSecret("PASSWORD");
+            set => WriteSecret("PASSWORD", value);
+        }
+
+        [JsonIgnore]
+        public string FastLoginKey
+        {
+            get => ReadSecret("FASTLOGIN");
+            set => WriteSecret("FASTLOGIN", value);
+        }
+
+        private string SecretName(string kind) => $"XIVLAUNCHERCN-{kind}-{UserName.ToLowerInvariant()}";
+        private string ReadSecret(string kind) => CredentialManager.GetCredentials(SecretName(kind))?.Password ?? string.Empty;
+        private void WriteSecret(string kind, string value)
+        {
+            if (string.IsNullOrEmpty(value))
             {
-                var credentials = CredentialManager.GetCredentials($"{CREDS_PREFIX_OLD}-{UserName.ToLower()}");
-
-                if (credentials != null)
-                {
-                    var saved = CredentialManager.SaveCredentials($"{CREDS_PREFIX_NEW}-{UserName.ToLower()}", new NetworkCredential
-                    {
-                        UserName = credentials.UserName,
-                        Password = credentials.Password,
-                    });
-
-                    if (saved)
-                    {
-                        try
-                        {
-                            CredentialManager.RemoveCredentials($"{CREDS_PREFIX_OLD}-{UserName.ToLower()}");
-                        }
-                        catch (Win32Exception)
-                        {
-                            // ignored
-                        }
-                    }
-                }
-                else
-                {
-                    credentials = CredentialManager.GetCredentials($"{CREDS_PREFIX_NEW}-{UserName.ToLower()}");
-                }
-
-                return credentials != null ? credentials.Password : string.Empty;
+                CredentialManager.RemoveCredentials(SecretName(kind));
+                return;
             }
-            set
-            {
-                try
-                {
-                    CredentialManager.RemoveCredentials($"{CREDS_PREFIX_OLD}-{UserName.ToLower()}");
-                }
-                catch (Win32Exception)
-                {
-                    // ignored
-                }
-
-                try
-                {
-                    CredentialManager.RemoveCredentials($"{CREDS_PREFIX_NEW}-{UserName.ToLower()}");
-                }
-                catch (Win32Exception)
-                {
-                    // ignored
-                }
-
-                if (!string.IsNullOrWhiteSpace(value))
-                {
-                    CredentialManager.SaveCredentials($"{CREDS_PREFIX_NEW}-{UserName.ToLower()}", new NetworkCredential
-                    {
-                        UserName = UserName,
-                        Password = value
-                    });
-                }
-            }
+            if (!CredentialManager.SaveCredentials(SecretName(kind), new NetworkCredential(UserName, value)))
+                throw new Win32Exception("无法保存国服登录凭据。");
         }
 
         public bool SavePassword { get; set; }

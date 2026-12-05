@@ -25,6 +25,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="System.Management" />
         <PackageReference Include="CommandLineParser"/>
         <PackageReference Include="Newtonsoft.Json" />
         <PackageReference Include="Serilog" />

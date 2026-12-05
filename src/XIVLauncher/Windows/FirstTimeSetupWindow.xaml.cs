@@ -54,20 +54,9 @@ namespace XIVLauncher.Windows
 
                 if (!GameHelpers.PathHasExistingInstall(GamePathEntry.Text))
                 {
-                    if (CustomMessageBox.Show(Loc.Localize("GamePathInvalidConfirm", "The folder you selected has no installation of the game.\nXIVLauncher will install the game the first time you log in.\nContinue?"), "XIVLauncher",
-                            MessageBoxButton.YesNo, MessageBoxImage.Information, parentWindow: this) != MessageBoxResult.Yes)
-                    {
-                        return;
-                    }
-                }
-
-                if (GameHelpers.CanMightNotBeInternationalClient(GamePathEntry.Text))
-                {
-                    if (CustomMessageBox.Show(Loc.Localize("GamePathRegionConfirm", "The folder you selected might be the Chinese or Korean release of the game. XIVLauncher only supports international release of the game.\nIs the folder you've selected indeed for the international version?"), "XIVLauncher",
-                            MessageBoxButton.YesNo, MessageBoxImage.Warning, parentWindow: this) != MessageBoxResult.Yes)
-                    {
-                        return;
-                    }
+                    CustomMessageBox.Show("请选择已安装并更新完成的国服游戏目录。当前版本尚未接入国服补丁安装，请先使用官方启动器安装游戏。", "游戏目录",
+                        MessageBoxButton.OK, MessageBoxImage.Information, parentWindow: this);
+                    return;
                 }
 
                 if (new DirectoryInfo(GamePathEntry.Text).Parent == null)

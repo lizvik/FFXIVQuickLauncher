@@ -31,7 +31,7 @@ using XIVLauncher.Xaml;
 
 namespace XIVLauncher.Windows.ViewModel
 {
-    internal class MainWindowViewModel : INotifyPropertyChanged
+    internal partial class MainWindowViewModel : INotifyPropertyChanged
     {
         private readonly Window _window;
 
@@ -126,30 +126,6 @@ namespace XIVLauncher.Windows.ViewModel
                     App.Settings.HasShownAutoLaunchDisclaimer = true;
                 }
 
-                if (GameHelpers.CheckIsGameOpen() && action == AfterLoginAction.Repair)
-                {
-                    CustomMessageBox.Builder
-                                    .NewFrom(Loc.Localize("GameIsOpenRepairError", "The game and/or the official launcher are open. XIVLauncher cannot repair the game if this is the case.\nPlease close them and try again."))
-                                    .WithImage(MessageBoxImage.Exclamation)
-                                    .WithParentWindow(_window)
-                                    .Show();
-
-                    return;
-                }
-
-                if (action == AfterLoginAction.Repair)
-                {
-                    var res = CustomMessageBox.Builder
-                                              .NewFrom(Loc.Localize("GameRepairDisclaimer", "XIVLauncher will now try to find corrupted game files and repair them.\nIf you use any TexTools mods, this will replace all of them and restore the game to its initial state.\n\nDo you want to continue?"))
-                                              .WithButtons(MessageBoxButton.YesNo)
-                                              .WithImage(MessageBoxImage.Question)
-                                              .WithParentWindow(_window)
-                                              .Show();
-
-                    if (res == MessageBoxResult.No)
-                        return;
-                }
-
                 TryLogin(this.Username, this.Password, this.IsOtp, this.IsSteam, false, action);
             };
         }
@@ -194,148 +170,8 @@ namespace XIVLauncher.Windows.ViewModel
             });
         }
 
-        private async Task Login(string username, string password, bool isOtp, bool isSteam, bool doingAutoLogin, AfterLoginAction action)
-        {
-            ProblemCheck.RunCheck(_window);
-
-            if (App.Settings.GamePath == null || !Directory.Exists(App.Settings.GamePath.FullName))
-            {
-                CustomMessageBox.Builder
-                    .NewFrom(Loc.Localize("GamePathNotFoundError", "The game folder set in XIVLauncher could not be found or could not be accessed.\n\n"
-                                                                   + "If it is on an external or network drive, please make sure that it is connected. Otherwise, please check the game path in the XIVLauncher settings."))
-                    .WithDescription(App.Settings.GamePath?.FullName)
-                    .WithImage(MessageBoxImage.Error)
-                    .WithButtons(MessageBoxButton.OK)
-                    .WithShowHelpLinks()
-                    .WithCaption("XIVLauncher")
-                    .WithParentWindow(_window)
-                    .Show();
-
-                return;
-            }
-
-            var bootRes = await HandleBootCheck().ConfigureAwait(false);
-
-            if (!bootRes)
-                return;
-
-            var cutoffText = Loc.Localize("KillswitchText", "XIVLauncher cannot start the game at this time, as there were changes to the login process during a recent patch." +
-                                                            "\nWe need to adjust to these changes and verify that our adjustments are safe before we can re-enable the launcher. Please try again later." +
-                                                            "\n\nWe apologize for these circumstances.\n\nYou can use the \"Official Launcher\" button below to start the official launcher." +
-                                                            "\n");
-
-            if (!string.IsNullOrEmpty(Updates.UpdateLease?.CutOffBootver) && !EnvironmentSettings.IsNoKillswitch)
-            {
-                var bootver = SeVersion.Parse(Repository.Boot.GetVer(App.Settings.GamePath));
-                var cutoff = SeVersion.Parse(Updates.UpdateLease.CutOffBootver);
-
-                if (bootver > cutoff)
-                {
-                    CustomMessageBox.Show(cutoffText, "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.None, showHelpLinks: false, showDiscordLink: true, showOfficialLauncher: true);
-
-                    Environment.Exit(0);
-                    return;
-                }
-            }
-
-            if (!isOtp && !App.Settings.HasComplainedAboutNoOtp.GetValueOrDefault(false))
-            {
-                var otpComplainText = Loc.Localize("OtpComplaint", "Your account does not have One-Time Passwords enabled. This is a security risk and we strongly recommend enabling them."
-                                                                   + "\n\nYou can enable One-Time Passwords in the account settings on the game's website. We won't show you this message again.");
-
-                CustomMessageBox.Show(otpComplainText, "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Warning, parentWindow: _window);
-                App.Settings.HasComplainedAboutNoOtp = true;
-            }
-
-            if (string.IsNullOrEmpty(username))
-            {
-                CustomMessageBox.Show(
-                    Loc.Localize("EmptyUsernameError", "Please enter an username."),
-                    "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: _window);
-
-                return;
-            }
-
-            if (username.Contains("@"))
-            {
-                CustomMessageBox.Show(
-                    Loc.Localize("EmailUsernameError", "Please enter your SE account name, not your email address."),
-                    "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: _window);
-
-                return;
-            }
-
-            if (string.IsNullOrEmpty(password))
-            {
-                CustomMessageBox.Show(
-                    Loc.Localize("EmptyPasswordError", "Please enter a password."),
-                    "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: _window);
-
-                App.Settings.AutologinEnabled = false;
-                IsAutoLogin = false;
-                return;
-            }
-
-            username = username.Replace(" ", string.Empty); // Remove whitespace
-
-            if (Repository.Ffxiv.GetVer(App.Settings.GamePath) == Constants.BASE_GAME_VERSION &&
-                App.Settings.UniqueIdCacheEnabled)
-            {
-                CustomMessageBox.Show(
-                    Loc.Localize("UidCacheInstallError",
-                        "You enabled the UID cache in the patcher settings.\nThis setting does not allow you to reinstall the game.\n\nIf you want to reinstall the game, please take care to disable it first."),
-                    "XIVLauncher Error", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: _window);
-
-                return;
-            }
-
-            var hasValidCache = App.UniqueIdCache.HasValidCache(username) && App.Settings.UniqueIdCacheEnabled;
-
-            var otp = string.Empty;
-
-            if (isOtp && (!hasValidCache || action == AfterLoginAction.Repair))
-            {
-                otp = OtpInputDialog.AskForOtp((otpDialog, result) =>
-                {
-                    if (AccountManager.CurrentAccount != null && result != null && AccountManager.CurrentAccount.LastSuccessfulOtp == result)
-                    {
-                        otpDialog.IgnoreCurrentResult(Loc.Localize("DuplicateOtpAfterSuccess",
-                                                                   "This OTP has been already used.\nIt may take up to 30 seconds for a new one."));
-                    }
-                }, _window);
-            }
-
-            if (otp == null)
-                return;
-
-            PersistAccount(username, password);
-
-            if (!doingAutoLogin) App.Settings.AutologinEnabled = IsAutoLogin;
-
-            var loginResult = await TryLoginToGame(username, password, otp, isSteam, action).ConfigureAwait(false);
-            if (loginResult == null)
-                return;
-
-            try
-            {
-                AccountManager.UpdateLastSuccessfulOtp(AccountManager.CurrentAccount, otp);
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Could not save last successful OTP");
-            }
-
-            Log.Verbose("[LR] {State} {NumPatches} {Playable}",
-                loginResult.State,
-                loginResult.PendingPatches.Length,
-                loginResult.OauthLogin?.Playable);
-
-            if (await TryProcessLoginResult(loginResult, isSteam, action).ConfigureAwait(false))
-            {
-                if (App.Settings.ExitLauncherAfterGameExit ?? true)
-                    Environment.Exit(0);
-            }
-        }
+        private Task Login(string username, string password, bool isOtp, bool isSteam, bool doingAutoLogin, AfterLoginAction action)
+            => LoginSdo(username, password, doingAutoLogin, action);
 
         private async Task<bool> CheckGateStatus()
         {
@@ -696,7 +532,7 @@ namespace XIVLauncher.Windows.ViewModel
             if (CustomMessageBox.AssertOrShowError(loginResult.State == Launcher.LoginState.Ok, "TryProcessLoginResult: loginResult.State should have been Launcher.LoginState.Ok", parentWindow: _window))
                 return false;
 
-            if (!await CheckGateStatus().ConfigureAwait(false) && !DebugHelpers.IsDebugBuild)
+            if (loginResult.SdoSession == null && !await CheckGateStatus().ConfigureAwait(false) && !DebugHelpers.IsDebugBuild)
                 return false;
 
             Hide();
@@ -1099,7 +935,7 @@ namespace XIVLauncher.Windows.ViewModel
                 App.Settings.GamePath,
                 new DirectoryInfo(Paths.RoamingPath),
                 new DirectoryInfo(Paths.RoamingPath),
-                App.Settings.Language.GetValueOrDefault(ClientLanguage.English),
+                loginResult.SdoSession != null ? ClientLanguage.ChineseSimplified : App.Settings.Language.GetValueOrDefault(ClientLanguage.English),
                 (int)App.Settings.DalamudInjectionDelayMs,
                 false,
                 noPlugins,
@@ -1166,7 +1002,12 @@ namespace XIVLauncher.Windows.ViewModel
             var gameRunner = new WindowsGameRunner(dalamudLauncher, dalamudOk);
 
             // We won't do any sanity checks here anymore, since that should be handled in StartLogin
-            var launched = this.Launcher.LaunchGame(gameRunner,
+            var launched = loginResult.SdoSession != null
+                ? this.Launcher.LaunchGameSdo(gameRunner, loginResult.SdoSession.SessionId, loginResult.SdoSession.SndaId,
+                    loginResult.SdoArea.Areaid, loginResult.SdoArea.AreaLobby, loginResult.SdoArea.AreaGm, loginResult.SdoArea.AreaConfigUpload,
+                    App.Settings.AdditionalLaunchArgs, App.Settings.AdditionalInjectorArgs ?? string.Empty, App.Settings.GamePath,
+                    App.Settings.EncryptArguments.GetValueOrDefault(false), App.Settings.DpiAwareness.GetValueOrDefault(DpiAwareness.Unaware))
+                : this.Launcher.LaunchGame(gameRunner,
                 loginResult.UniqueId,
                 loginResult.OauthLogin.Region,
                 loginResult.OauthLogin.MaxExpansion,

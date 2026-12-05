@@ -21,7 +21,7 @@ using XIVLauncher.Common.Util;
 
 namespace XIVLauncher.Common.Game;
 
-public class Launcher
+public partial class Launcher
 {
     private readonly ISteam? steam;
     private readonly byte[]? overriddenSteamTicket;
@@ -81,6 +81,8 @@ public class Launcher
         public PatchListEntry[] PendingPatches { get; set; } = [];
         public OauthLoginResult? OauthLogin { get; set; }
         public string? UniqueId { get; set; }
+        public SdoSession? SdoSession { get; set; }
+        public SdoArea? SdoArea { get; set; }
     }
 
     public async Task<LoginResult> Login(string userName, string password, string otp, bool isSteam, bool useCache, DirectoryInfo gamePath, bool forceBaseVersion, bool isFreeTrial, ClientLanguage language)

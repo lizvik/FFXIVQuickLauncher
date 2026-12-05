@@ -12,7 +12,7 @@
     mc:Ignorable="d"
     Title="XIVLauncher"
     Width="845"
-    Height="376"
+    Height="500"
     ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen"
     Icon="pack://application:,,,/Resources/dalamud_icon.ico"
     TextElement.Foreground="{DynamicResource MaterialDesignBody}"
@@ -23,7 +23,7 @@
 
     <Window.Resources>
         <system:Double x:Key="BannerCardWidth">544</system:Double>
-        <system:Double x:Key="BannerCardHeight">213</system:Double>
+        <system:Double x:Key="BannerCardHeight">337</system:Double>
     </Window.Resources>
 
     <Grid>
@@ -151,7 +151,7 @@
                                 VerticalAlignment="Center"
                                 Margin="0 0 -10 -10">
                                 <Button
-                                    x:Name="QueueButton"
+                                    x:Name="QueueButton" Visibility="Collapsed"
                                     Style="{DynamicResource MaterialDesignFlatButton}" HorizontalAlignment="Left"
                                     Focusable="False"
                                     ToolTip="{Binding MaintenanceQueue}"
@@ -208,7 +208,7 @@
                                         </materialDesign:TransitionerSlide.ForwardWipe>
 
                                         <DockPanel
-                                            Margin="30,18,30,18">
+                                            Margin="22,10,22,10">
                                             <TextBlock Text="{Binding IsLoggingInLoc}"
                                                        DockPanel.Dock="Top"
                                                        HorizontalAlignment="Stretch"
@@ -222,6 +222,7 @@
                                                 Style="{StaticResource MaterialDesignCircularProgressBar}"
                                                 Value="0"
                                                 IsIndeterminate="True" Height="30" Width="30" Margin="0 18 0 0" />
+                                            <Button DockPanel.Dock="Bottom" Content="取消登录" Margin="0,18,0,0" Click="CancelSdoLogin_OnClick" />
                                         </DockPanel>
 
                                     </materialDesign:TransitionerSlide>
@@ -232,7 +233,7 @@
                                         </materialDesign:TransitionerSlide.BackwardWipe>
 
                                         <DockPanel
-                                            Margin="30,18,30,18">
+                                            Margin="22,10,22,10">
                                             <TextBox
                                                 DockPanel.Dock="Top"
                                                 x:Name="LoginUsername"
@@ -240,7 +241,7 @@
                                                 Height="24"
                                                 TextWrapping="Wrap"
                                                 VerticalAlignment="Top"
-                                                materialDesign:HintAssist.Hint="{Binding LoginUsernameLoc}"
+                                                materialDesign:HintAssist.Hint="盛趣账号"
                                                 Text="{Binding Username}" />
                                             <PasswordBox
                                                 DockPanel.Dock="Top"
@@ -250,7 +251,7 @@
                                                 Margin="0,4,0,0"
                                                 VerticalAlignment="Top"
                                                 PasswordChanged="LoginPassword_OnPasswordChanged"
-                                                materialDesign:HintAssist.Hint="{Binding LoginPasswordLoc}" />
+                                                materialDesign:HintAssist.Hint="密码" />
 
                                             <CheckBox
                                                 DockPanel.Dock="Top"
@@ -260,22 +261,16 @@
                                                 VerticalAlignment="Top"
                                                 x:Name="AutoLoginCheckBox"
                                                 IsChecked="{Binding IsAutoLogin}" />
-                                            <CheckBox
-                                                DockPanel.Dock="Top"
-                                                Content="{Binding OtpLoc}"
-                                                HorizontalAlignment="Left"
-                                                Margin="0,4,0,0"
-                                                VerticalAlignment="Top"
-                                                x:Name="OtpCheckBox"
-                                                IsChecked="{Binding IsOtp}" />
-                                            <CheckBox
-                                                DockPanel.Dock="Top"
-                                                Content="{Binding SteamLoc}"
-                                                HorizontalAlignment="Left"
-                                                Margin="0,4,0,0"
-                                                VerticalAlignment="Top"
-                                                x:Name="SteamCheckBox"
-                                                IsChecked="{Binding IsSteam}" />
+                                            <ComboBox DockPanel.Dock="Top" Margin="0,4,0,0" SelectedIndex="{Binding SdoLoginTypeIndex}">
+                                                <ComboBoxItem>密码登录</ComboBoxItem>
+                                                <ComboBoxItem>叨鱼扫码</ComboBoxItem>
+                                            </ComboBox>
+                                            <ComboBox DockPanel.Dock="Top" Margin="0,4,0,0" ItemsSource="{Binding SdoAreas}"
+                                                      DisplayMemberPath="AreaName" SelectedValuePath="Areaid"
+                                                      SelectedValue="{Binding SdoAreaId}" materialDesign:HintAssist.Hint="登录大区" />
+                                            <CheckBox DockPanel.Dock="Top" Margin="0,4,0,0" Content="保存密码" IsChecked="{Binding SaveSdoPassword}" />
+                                            <CheckBox DockPanel.Dock="Top" Margin="0,4,0,0" Content="快速登录" IsChecked="{Binding IsFastLogin}"
+                                                      ToolTip="保存登录密钥，下次优先快速登录；密钥失效时使用所选登录方式。" />
                                             <StackPanel Orientation="Horizontal"
                                                         HorizontalAlignment="Center"
                                                         VerticalAlignment="Bottom"
