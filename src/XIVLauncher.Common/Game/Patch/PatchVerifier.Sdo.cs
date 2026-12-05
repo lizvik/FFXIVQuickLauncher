@@ -21,6 +21,7 @@ public partial class PatchVerifier
         {
             State = VerifyState.DownloadMeta;
             CurrentFile = "client_all_files_list.dat";
+            // The official CN manifest is authoritative even if the local version is newer.
             var manifest = await SdoIntegrity.Download(_client, token).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             installer = _external
@@ -76,6 +77,9 @@ public partial class PatchVerifier
                 if (broken.Count == 0)
                 {
                     await installer.CompleteVersionFiles(token).ConfigureAwait(false);
+                    await MoveUnnecessaryFiles(installer, Path.Combine(_gamePath.FullName, "game"),
+                        new HashSet<string>(targets.Select(path => path.TrimStart('\\').Replace('\\', '/')["game/".Length..]),
+                            StringComparer.OrdinalIgnoreCase)).ConfigureAwait(false);
                     NumBrokenFiles = repairedFiles.Count;
                     PatchSetIndex = PatchSetCount;
                     State = VerifyState.Done;

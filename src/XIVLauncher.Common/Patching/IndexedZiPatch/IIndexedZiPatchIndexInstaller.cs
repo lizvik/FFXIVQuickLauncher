@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -10,7 +10,7 @@ using System.Threading.Tasks;
 namespace XIVLauncher.Common.Patching.IndexedZiPatch;
 
 /// <summary>Common functions for ZiPatch index installers.</summary>
-public interface IIndexedZiPatchIndexInstaller : IDisposable
+public interface IIndexedZiPatchIndexInstaller : IDisposable, IRepairFileOperations
 {
     /// <summary>Invoked whenever install progress changes, with rate throttling specified from <see cref="ConstructFromPatchFile"/>.</summary>
     event IndexedZiPatchInstaller.OnInstallProgressDelegate? OnInstallProgress;
@@ -118,23 +118,4 @@ public interface IIndexedZiPatchIndexInstaller : IDisposable
     /// <returns>A task representing the operation state.</returns>
     Task SetWorkerProcessPriority(ProcessPriorityClass subprocessPriority, CancellationToken cancellationToken = default);
 
-    /// <summary>Moves a file using the worker process' permissions.</summary>
-    /// <param name="sourceFile">Path of the source file.</param>
-    /// <param name="targetFile">New path to move the source file to.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the operation state.</returns>
-    Task MoveFile(string sourceFile, string targetFile, CancellationToken cancellationToken = default);
-
-    /// <summary>Creates a directory using the worker process' permissions.</summary>
-    /// <param name="dir">Directory to create.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the operation state.</returns>
-    Task CreateDirectory(string dir, CancellationToken cancellationToken = default);
-
-    /// <summary>Removes a directory using the worker process' permissions.</summary>
-    /// <param name="dir">Directory to remove.</param>
-    /// <param name="recursive">Whether to remove the directory recursively.</param>
-    /// <param name="cancellationToken">Cancellation token.</param>
-    /// <returns>A task representing the operation state.</returns>
-    Task RemoveDirectory(string dir, bool recursive = false, CancellationToken cancellationToken = default);
 }

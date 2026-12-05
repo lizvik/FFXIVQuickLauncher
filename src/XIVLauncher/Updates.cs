@@ -43,6 +43,8 @@ namespace XIVLauncher
 
         private const int MaxTries = 3;
         private const int CopyBufferSize = 81920;
+        // shortcut: keep launcher updates disabled until an independent CN update source is ready.
+        internal static bool LauncherUpdatesEnabled => false;
 
         private static readonly TimeSpan RetryBackoff = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan RequestTimeout = TimeSpan.FromMinutes(1);
@@ -337,6 +339,12 @@ namespace XIVLauncher
                 }
 
                 var updateManager = updateResult.Manager;
+                if (!LauncherUpdatesEnabled)
+                {
+                    Log.Information("Launcher updates are disabled until the CN update source is ready.");
+                    OnUpdateCheckFinished?.Invoke(true);
+                    return;
+                }
                 var updateInfo = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
 
                 if (updateInfo != null)
@@ -425,6 +433,7 @@ namespace XIVLauncher
 
         private static void Apply(UpdateManager manager, UpdateInfo info)
         {
+            if (!LauncherUpdatesEnabled) return;
             try
             {
                 var restartArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();

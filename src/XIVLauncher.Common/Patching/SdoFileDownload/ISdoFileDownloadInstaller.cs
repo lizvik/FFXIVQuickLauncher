@@ -8,7 +8,7 @@ using XIVLauncher.Common.Game;
 
 namespace XIVLauncher.Common.Patching.SdoFileDownload;
 
-public interface ISdoFileDownloadInstaller : IDisposable
+public interface ISdoFileDownloadInstaller : IDisposable, IRepairFileOperations
 {
     event SdoFileDownloadInstaller.OnInstallProgressDelegate? OnInstallProgress;
     event SdoFileDownloadInstaller.OnVerifyProgressDelegate? OnVerifyProgress;

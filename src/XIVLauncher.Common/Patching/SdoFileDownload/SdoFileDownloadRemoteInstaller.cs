@@ -131,6 +131,29 @@ public class SdoFileDownloadRemoteInstaller : ISdoFileDownloadInstaller
         await WaitForResult(GetRequestCreator(WorkerInboundOpcode.CompleteVersionFiles, cancellationToken), cancellationToken);
     }
 
+    public async Task MoveFile(string sourceFile, string targetFile, CancellationToken cancellationToken = default)
+    {
+        var writer = GetRequestCreator(WorkerInboundOpcode.MoveFile, cancellationToken);
+        writer.Write(sourceFile);
+        writer.Write(targetFile);
+        await WaitForResult(writer, cancellationToken);
+    }
+
+    public async Task CreateDirectory(string dir, CancellationToken cancellationToken = default)
+    {
+        var writer = GetRequestCreator(WorkerInboundOpcode.CreateDirectory, cancellationToken);
+        writer.Write(dir);
+        await WaitForResult(writer, cancellationToken);
+    }
+
+    public async Task RemoveDirectory(string dir, bool recursive = false, CancellationToken cancellationToken = default)
+    {
+        var writer = GetRequestCreator(WorkerInboundOpcode.RemoveDirectory, cancellationToken);
+        writer.Write(dir);
+        writer.Write(recursive);
+        await WaitForResult(writer, cancellationToken);
+    }
+
     private void RpcResponseHandler(ulong _, byte[] data)
     {
         using var reader = new BinaryReader(new MemoryStream(data));
@@ -380,6 +403,19 @@ public class SdoFileDownloadRemoteInstaller : ISdoFileDownloadInstaller
                             await this.instance.CompleteVersionFiles(cancelToken);
                             break;
 
+                        case WorkerInboundOpcode.MoveFile:
+                            if (this.instance is null) throw new InvalidOperationException("Installer is not initialized.");
+                            await this.instance.MoveFile(reader.ReadString(), reader.ReadString(), cancelToken);
+                            break;
+                        case WorkerInboundOpcode.CreateDirectory:
+                            if (this.instance is null) throw new InvalidOperationException("Installer is not initialized.");
+                            await this.instance.CreateDirectory(reader.ReadString(), cancelToken);
+                            break;
+                        case WorkerInboundOpcode.RemoveDirectory:
+                            if (this.instance is null) throw new InvalidOperationException("Installer is not initialized.");
+                            await this.instance.RemoveDirectory(reader.ReadString(), reader.ReadBoolean(), cancelToken);
+                            break;
+
                         default:
                             throw new InvalidOperationException("Invalid WorkerInboundOpcode");
                     }
@@ -497,5 +533,8 @@ public class SdoFileDownloadRemoteInstaller : ISdoFileDownloadInstaller
         Install,
         GetBrokenFiles,
         CompleteVersionFiles,
+        MoveFile,
+        CreateDirectory,
+        RemoveDirectory,
     }
 }

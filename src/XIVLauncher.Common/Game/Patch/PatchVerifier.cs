@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Serilog;
 using XIVLauncher.Common.Game.Exceptions;
+using XIVLauncher.Common.Patching;
 using XIVLauncher.Common.Patching.IndexedZiPatch;
 using XIVLauncher.Common.Patching.Util;
 using XIVLauncher.Common.Util;
@@ -40,6 +41,10 @@ namespace XIVLauncher.Common.Game.Patch
 
             // DXVK can deal with corrupted cache files by itself, so let it do the job by itself.
             new Regex(@"^ffxiv_dx11\.dxvk-cache$", RegexOptions.IgnoreCase),
+
+            // CN launcher configuration and game user data are not repair targets.
+            new Regex(@"^(?:My Games|Launcher3Configs)(?:/|$)", RegexOptions.IgnoreCase),
+            new Regex(@"^LocalVersion3\.xml$", RegexOptions.IgnoreCase),
 
             // Repair recycle bin folder.
             new Regex(@"^repair_recycler/.*$", RegexOptions.IgnoreCase),
@@ -169,6 +174,8 @@ namespace XIVLauncher.Common.Game.Patch
             _cancellationTokenSource = new();
             _reportedProgresses.Clear();
             NumBrokenFiles = 0;
+            MovedFiles.Clear();
+            MovedFileToDir = null;
             PatchSetIndex = 0;
             PatchSetCount = 0;
             TaskIndex = 0;
@@ -226,9 +233,9 @@ namespace XIVLauncher.Common.Game.Patch
                 Speed = (_reportedProgresses.Last().Item2 - _reportedProgresses.First().Item2) * 10 * 1000 * 1000 / elapsedMs;
         }
 
-        public async Task MoveUnnecessaryFiles(IIndexedZiPatchIndexInstaller installer, string gamePath, HashSet<string> targetRelativePaths)
+        public async Task MoveUnnecessaryFiles(IRepairFileOperations installer, string gamePath, HashSet<string> targetRelativePaths)
         {
-            this.MovedFileToDir = Path.Combine(gamePath, REPAIR_RECYCLER_DIRECTORY, DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+            this.MovedFileToDir = Path.Combine(gamePath, REPAIR_RECYCLER_DIRECTORY, DateTime.Now.ToString("yyyyMMdd_HHmmss_fffffff"));
 
             var rootPathInfo = new DirectoryInfo(gamePath);
             gamePath = rootPathInfo.FullName;
@@ -241,6 +248,9 @@ namespace XIVLauncher.Common.Game.Patch
             while (directoriesToVisit.Any())
             {
                 var dir = directoriesToVisit.Dequeue();
+                _cancellationTokenSource.Token.ThrowIfCancellationRequested();
+                if ((dir.Attributes & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Repair cleanup cannot follow a symbolic link: " + dir.FullName);
 
                 // For directories, ignore if final path does not belong in the root path.
                 if (!dir.FullName.ToLowerInvariant().Replace('\\', '/').StartsWith(gamePath.ToLowerInvariant().Replace('\\', '/')))
@@ -252,6 +262,7 @@ namespace XIVLauncher.Common.Game.Patch
 
                 if (!dir.EnumerateFileSystemInfos().Any())
                 {
+                    if (dir.FullName == rootPathInfo.FullName) continue;
                     await installer.RemoveDirectory(dir.FullName);
                     await installer.CreateDirectory(Path.Combine(this.MovedFileToDir, relativeDirPath));
                     continue;
@@ -269,10 +280,12 @@ namespace XIVLauncher.Common.Game.Patch
                     
                     if (GameIgnoreUnnecessaryFilePatterns.Any(x => x.IsMatch(relativePath)))
                         continue;
+                    if ((subdir.Attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("Repair cleanup cannot follow a symbolic link: " + subdir.FullName);
 
                     if (!targetRelativePaths.Any(x => x.Replace('\\', '/').ToLowerInvariant().StartsWith(relativePath.ToLowerInvariant())))
                     {
-                        await installer.MoveFile(subdir.FullName, Path.Combine(this.MovedFileToDir, relativePath));
+                        await installer.MoveFile(subdir.FullName, Path.Combine(this.MovedFileToDir, relativePath), _cancellationTokenSource.Token);
                         MovedFiles.Add(relativePath);
                     }
                     else
@@ -284,6 +297,7 @@ namespace XIVLauncher.Common.Game.Patch
 
                 foreach (var file in dir.EnumerateFiles())
                 {
+                    _cancellationTokenSource.Token.ThrowIfCancellationRequested();
                     if (!file.FullName.ToLowerInvariant().Replace('\\', '/').StartsWith(gamePath.ToLowerInvariant().Replace('\\', '/')))
                         continue;
 
@@ -294,7 +308,7 @@ namespace XIVLauncher.Common.Game.Patch
                     if (GameIgnoreUnnecessaryFilePatterns.Any(x => x.IsMatch(relativePath)))
                         continue;
 
-                    await installer.MoveFile(file.FullName, Path.Combine(this.MovedFileToDir, relativePath));
+                    await installer.MoveFile(file.FullName, Path.Combine(this.MovedFileToDir, relativePath), _cancellationTokenSource.Token);
                     MovedFiles.Add(relativePath);
                 }
             }

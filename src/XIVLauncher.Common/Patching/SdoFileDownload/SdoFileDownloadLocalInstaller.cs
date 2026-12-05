@@ -84,4 +84,46 @@ public class SdoFileDownloadLocalInstaller : ISdoFileDownloadInstaller
         if (this.instance is null || this.gameRootPath is null) throw new InvalidOperationException("Installer is not initialized.");
         return this.instance.CompleteVersionFiles(this.gameRootPath, cancellationToken);
     }
+
+    private string ResolveGamePath(string path)
+    {
+        if (this.gameRootPath is null) throw new InvalidOperationException("VerifyFiles must run before cleanup.");
+        return SdoIntegrity.GetLocalPath(this.gameRootPath,
+            Path.GetRelativePath(this.gameRootPath, Path.TrimEndingDirectorySeparator(Path.GetFullPath(path))));
+    }
+
+    private string ResolveRecyclerPath(string path)
+    {
+        var full = ResolveGamePath(path);
+        var recycler = Path.Combine(this.gameRootPath!, "game", "repair_recycler");
+        if (!full.Equals(recycler, StringComparison.OrdinalIgnoreCase) &&
+            !full.StartsWith(recycler + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new IOException("Cleanup target must be inside the repair recycler.");
+        return full;
+    }
+
+    public Task MoveFile(string sourceFile, string targetFile, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var source = ResolveGamePath(sourceFile);
+        var target = ResolveRecyclerPath(targetFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        if (File.Exists(source)) File.Move(source, target);
+        else Directory.Move(source, target);
+        return Task.CompletedTask;
+    }
+
+    public Task CreateDirectory(string dir, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(ResolveRecyclerPath(dir));
+        return Task.CompletedTask;
+    }
+
+    public Task RemoveDirectory(string dir, bool recursive = false, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Directory.Delete(ResolveGamePath(dir), recursive);
+        return Task.CompletedTask;
+    }
 }

@@ -37,6 +37,7 @@ public static class Program
             var serilogLogger = new VelopackSerilogLogger();
 
             VelopackApp.Build()
+                       .SetAutoApplyOnStartup(Updates.LauncherUpdatesEnabled)
                        .SetLogger(serilogLogger)
                        .Run();
         }

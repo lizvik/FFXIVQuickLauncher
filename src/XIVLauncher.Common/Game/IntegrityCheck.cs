@@ -174,8 +174,7 @@ namespace XIVLauncher.Common.Game
         public static async Task<IntegrityCheckData> DownloadIntegrityCheckForVersion(HttpClient client, string gameVersion, CancellationToken cancellationToken = default)
         {
             var result = await SdoIntegrity.Download(client, cancellationToken);
-            if (result.GameVersion != gameVersion)
-                throw new HttpRequestException("国服校验清单与本地游戏版本不一致，请先更新游戏。", null, HttpStatusCode.NotFound);
+            // Always compare against the authoritative official CN manifest.
             return result;
         }
 
