@@ -316,7 +316,8 @@ internal partial class MainWindowViewModel
             var saved = AccountManager.Accounts.FirstOrDefault(a => string.Equals(a.UserName, username, StringComparison.OrdinalIgnoreCase));
             SdoSession session = preSession;
             var usedPassword = false;
-            if (session == null && IsFastLogin && saved != null && !string.IsNullOrEmpty(saved.FastLoginKey))
+            var useFastLogin = SdoLoginType == SdoLoginType.QrCode && IsFastLogin;
+            if (session == null && useFastLogin && saved != null && !string.IsNullOrEmpty(saved.FastLoginKey))
             {
                 try { session = await client.FastLogin(username, saved.FastLoginKey, cancellation.Token); }
                 catch (SdoLoginException)
@@ -336,7 +337,7 @@ internal partial class MainWindowViewModel
                 {
                     if (string.IsNullOrWhiteSpace(username) || string.IsNullOrEmpty(password))
                         throw new InvalidOperationException("请输入盛趣账号和密码，或选择扫码登录。");
-                    session = await client.PasswordLogin(username, password, IsFastLogin, cancellation.Token);
+                    session = await client.PasswordLogin(username, password, cancellation.Token);
                     usedPassword = true;
                 }
             }
@@ -354,11 +355,17 @@ internal partial class MainWindowViewModel
                     }
                     account.SdoAreaId = area.Areaid;
                     account.SdoLoginType = SdoLoginType;
-                    account.FastLoginEnabled = IsFastLogin;
-                    account.SavePassword = SaveSdoPassword;
-                    if (!SaveSdoPassword) account.Password = string.Empty;
-                    else if (usedPassword) account.Password = password;
-                    account.FastLoginKey = IsFastLogin ? session.FastLoginKey : string.Empty;
+                    if (SdoLoginType == SdoLoginType.QrCode)
+                    {
+                        account.FastLoginEnabled = IsFastLogin;
+                        account.FastLoginKey = IsFastLogin ? session.FastLoginKey : string.Empty;
+                    }
+                    else
+                    {
+                        account.SavePassword = SaveSdoPassword;
+                        if (!SaveSdoPassword) account.Password = string.Empty;
+                        else if (usedPassword) account.Password = password;
+                    }
                     AccountManager.CurrentAccount = account;
                     AccountManager.Save();
                     Username = session.Account;

@@ -277,7 +277,11 @@ namespace XIVLauncher.Windows
                 App.Settings.AutologinEnabled = false;
             }
 
-            if ((App.Settings.AutologinEnabled || App.GlobalIsAutologin) && !App.GlobalIsDisableAutologin && savedAccount != null && (savedAccount.SavePassword || savedAccount.FastLoginEnabled) && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            var canAutoLogin = savedAccount != null && (savedAccount.SdoLoginType == SdoLoginType.QrCode
+                ? savedAccount.FastLoginEnabled && !string.IsNullOrEmpty(savedAccount.FastLoginKey)
+                : savedAccount.SavePassword && !string.IsNullOrEmpty(savedAccount.Password));
+
+            if ((App.Settings.AutologinEnabled || App.GlobalIsAutologin) && !App.GlobalIsDisableAutologin && canAutoLogin && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 Log.Information("Engaging Autologin...");
                 Model.TryLogin(savedAccount.UserName, savedAccount.Password,

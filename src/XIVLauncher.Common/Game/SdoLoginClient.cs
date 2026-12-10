@@ -97,7 +97,7 @@ public sealed class SdoLoginClient : IDisposable
 
     private async Task<string> Guid(CancellationToken token) => Required(await Json("getGuid.json", new() { ["generateDynamicKey"] = "1" }, token), "guid");
 
-    public async Task<SdoSession> PasswordLogin(string account, string password, bool fastLogin, CancellationToken token)
+    public async Task<SdoSession> PasswordLogin(string account, string password, CancellationToken token)
     {
         var guid = await Guid(token);
         var data = await Json("staticLogin.json", new()
@@ -109,7 +109,7 @@ public sealed class SdoLoginClient : IDisposable
         }, token);
         if (string.IsNullOrEmpty((string?)data["tgt"]))
             throw new SdoLoginException(0, "本次密码登录需要验证码，请使用叨鱼扫码登录。");
-        return await Complete(account, Required(data, "sndaId"), Required(data, "tgt"), guid, fastLogin, token);
+        return await Session(account, Required(data, "sndaId"), Required(data, "tgt"), guid, null, token);
     }
 
     public Task<SdoSession> QrLogin(bool fastLogin, Action<byte[]> showQrCode, CancellationToken token)
@@ -154,7 +154,7 @@ public sealed class SdoLoginClient : IDisposable
             var index = ids?.IndexOf(sndaId) ?? -1;
             if (index < 0 || accounts == null || index >= accounts.Count)
                 throw new InvalidDataException("无法取得扫码账号，请重新登录。");
-            return await Complete(accounts[index], sndaId, tgt, guid, fastLogin(), expiry.Token);
+            return await Complete(accounts[index], sndaId, tgt, guid, useFastLogin, expiry.Token);
         }
     }
 
