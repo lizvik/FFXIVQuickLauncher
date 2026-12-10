@@ -1,4 +1,4 @@
-﻿using AdysTech.CredentialManager;
+using AdysTech.CredentialManager;
 using Newtonsoft.Json;
 using System.ComponentModel;
 using System.Net;
@@ -29,16 +29,30 @@ namespace XIVLauncher.Accounts
             set => WriteSecret("FASTLOGIN", value);
         }
 
+        private const int ErrorNotFound = 1168;
+
         private string SecretName(string kind) => $"XIVLAUNCHERCN-{kind}-{UserName.ToLowerInvariant()}";
         private string ReadSecret(string kind) => CredentialManager.GetCredentials(SecretName(kind))?.Password ?? string.Empty;
         private void WriteSecret(string kind, string value)
         {
+            var target = SecretName(kind);
             if (string.IsNullOrEmpty(value))
             {
-                CredentialManager.RemoveCredentials(SecretName(kind));
+                if (CredentialManager.GetCredentials(target) == null)
+                    return;
+
+                try
+                {
+                    CredentialManager.RemoveCredentials(target);
+                }
+                catch (Win32Exception ex) when (ex.NativeErrorCode == ErrorNotFound)
+                {
+                    // Credential was already absent.
+                }
+
                 return;
             }
-            if (!CredentialManager.SaveCredentials(SecretName(kind), new NetworkCredential(UserName, value)))
+            if (!CredentialManager.SaveCredentials(target, new NetworkCredential(UserName, value)))
                 throw new Win32Exception("无法保存国服登录凭据。");
         }
 
