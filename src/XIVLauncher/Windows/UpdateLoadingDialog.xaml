@@ -16,22 +16,22 @@
     <Grid Margin="0,0,0,0">
         <materialDesign:Card x:Name="UpdateLoadingCard" Background="{DynamicResource MaterialDesignPaper}" MinHeight="145" Margin="0,0,10,10">
             <StackPanel Margin="16,18,16,16">
-                <TextBlock Foreground="{DynamicResource MaterialDesignBody}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding UpdateCheckLoc}" />
+                <TextBlock Foreground="{DynamicResource MaterialDesignBody}" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding UpdateCheckLoc, Mode=OneWay}" />
 
                 <ProgressBar
                     Minimum="0"
                     Maximum="100"
                     Height="6"
-                    IsIndeterminate="{Binding IsIndeterminate}"
-                    Value="{Binding ProgressValue}"
+                    IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}"
+                    Value="{Binding ProgressValue, Mode=OneWay}"
                     Margin="0,28,0,0" />
 
                 <TextBlock Foreground="DarkGray" FontSize="12" Margin="0,8,0,0" TextAlignment="Center"
-                           Visibility="{Binding ProgressDetailVisibility}"
-                           Text="{Binding ProgressDetailText}" />
+                           Visibility="{Binding ProgressDetailVisibility, Mode=OneWay}"
+                           Text="{Binding ProgressDetailText, Mode=OneWay}" />
 
-                <TextBlock Foreground="DarkGray" Margin="0,14,0,0" TextAlignment="Center" x:Name="AutoLoginDisclaimer" Text="{Binding AutoLoginHintLoc}" />
-                <TextBlock Foreground="DarkGray" Margin="0,4,0,0" TextAlignment="Center" x:Name="ResetUidCacheDisclaimer" Text="{Binding ResetUidCacheHintLoc}" />
+                <TextBlock Foreground="DarkGray" Margin="0,14,0,0" TextAlignment="Center" x:Name="AutoLoginDisclaimer" Text="{Binding AutoLoginHintLoc, Mode=OneWay}" />
+                <TextBlock Foreground="DarkGray" Margin="0,4,0,0" TextAlignment="Center" x:Name="ResetUidCacheDisclaimer" Text="{Binding ResetUidCacheHintLoc, Mode=OneWay}" />
             </StackPanel>
         </materialDesign:Card>
     </Grid>
