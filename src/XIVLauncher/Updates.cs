@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
@@ -28,7 +29,15 @@ namespace XIVLauncher
 {
     internal class Updates
     {
+        public readonly record struct UpdateProgress(
+            string StatusText,
+            int? Percentage,
+            long DownloadedBytes = 0,
+            long? TotalBytes = null,
+            double? BytesPerSecond = null);
+
         public event Action<bool>? OnUpdateCheckFinished;
+        public event Action<UpdateProgress>? OnUpdateProgressChanged;
 
         private const string ReleaseFeedBaseUrl = "https://github.com/lizvik/FFXIVQuickLauncher/releases/latest/download/";
         private const string ReleasePageUrl = "https://github.com/lizvik/FFXIVQuickLauncher/releases/latest";
@@ -103,11 +112,14 @@ namespace XIVLauncher
 
         private sealed class GitHubReleaseFileDownloader : IFileDownloader
         {
+            private const int ProgressReportIntervalMs = 150;
             private readonly HttpClient client;
+            private readonly Action<long, long?, double?>? onTransferProgress;
 
-            public GitHubReleaseFileDownloader(HttpClient client)
+            public GitHubReleaseFileDownloader(HttpClient client, Action<long, long?, double?>? onTransferProgress = null)
             {
                 this.client = client;
+                this.onTransferProgress = onTransferProgress;
             }
 
             private static string NormalizeUrl(string url)
@@ -159,6 +171,10 @@ namespace XIVLauncher
                 var buffer = new byte[CopyBufferSize];
                 long numBytes = 0;
                 var lastPct = -1;
+                var stopwatch = Stopwatch.StartNew();
+                var lastReportMs = 0L;
+
+                this.onTransferProgress?.Invoke(0, totalBytes, null);
 
                 while (true)
                 {
@@ -167,6 +183,9 @@ namespace XIVLauncher
 
                     if (read == 0)
                     {
+                        var finalElapsed = stopwatch.Elapsed.TotalSeconds;
+                        double? finalSpeed = finalElapsed >= 0.2 ? numBytes / finalElapsed : null;
+                        this.onTransferProgress?.Invoke(numBytes, totalBytes ?? numBytes, finalSpeed);
                         progress?.Invoke(100);
                         return numBytes;
                     }
@@ -174,14 +193,25 @@ namespace XIVLauncher
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), cancelToken).ConfigureAwait(false);
                     numBytes += read;
 
+                    var elapsedMs = stopwatch.ElapsedMilliseconds;
+                    var pctChanged = false;
                     if (totalBytes is > 0)
                     {
                         var pct = (int)Math.Clamp(numBytes * 100 / totalBytes.Value, 0, 100);
                         if (pct != lastPct)
                         {
                             lastPct = pct;
+                            pctChanged = true;
                             progress?.Invoke(pct);
                         }
+                    }
+
+                    if (pctChanged || elapsedMs - lastReportMs >= ProgressReportIntervalMs)
+                    {
+                        lastReportMs = elapsedMs;
+                        var elapsedSec = elapsedMs / 1000.0;
+                        double? speed = elapsedSec >= 0.2 ? numBytes / elapsedSec : null;
+                        this.onTransferProgress?.Invoke(numBytes, totalBytes, speed);
                     }
                 }
             }
@@ -349,7 +379,23 @@ namespace XIVLauncher
                     Timeout = DownloadTimeout,
                 };
 
-                var downloader = new GitHubReleaseFileDownloader(client);
+                string? downloadingVersion = null;
+                var hasTransferProgress = false;
+
+                var downloader = new GitHubReleaseFileDownloader(client, (downloaded, total, speed) =>
+                {
+                    if (downloadingVersion == null)
+                        return;
+
+                    hasTransferProgress = true;
+                    int? pct = total is > 0 ? (int)Math.Clamp(downloaded * 100 / total.Value, 0, 100) : null;
+                    OnUpdateProgressChanged?.Invoke(new UpdateProgress(
+                        $"正在下载更新 v{downloadingVersion}...",
+                        pct,
+                        downloaded,
+                        total,
+                        speed));
+                });
                 var source = new SimpleWebSource(ReleaseFeedBaseUrl, downloader, RequestTimeout.TotalSeconds);
 
                 // Velopack bug: Delta updates are not reliable at the moment
@@ -376,8 +422,17 @@ namespace XIVLauncher
 
                 if (updateInfo != null)
                 {
-                    Log.Information("Downloading update {Version}", updateInfo.TargetFullRelease.Version);
-                    await updateManager.DownloadUpdatesAsync(updateInfo).ConfigureAwait(false);
+                    downloadingVersion = updateInfo.TargetFullRelease.Version.ToString();
+                    Log.Information("Downloading update {Version}", downloadingVersion);
+                    OnUpdateProgressChanged?.Invoke(new UpdateProgress($"正在下载更新 v{downloadingVersion}...", 0));
+                    await updateManager.DownloadUpdatesAsync(updateInfo, progress: pct =>
+                    {
+                        if (!hasTransferProgress)
+                        {
+                            OnUpdateProgressChanged?.Invoke(new UpdateProgress($"正在下载更新 v{downloadingVersion}...", Math.Clamp(pct, 0, 100)));
+                        }
+                    }).ConfigureAwait(false);
+                    OnUpdateProgressChanged?.Invoke(new UpdateProgress("下载完成，正在准备更新...", 100));
 
                     try
                     {

@@ -415,6 +415,7 @@ namespace XIVLauncher
                     this.updateWindow.Show();
 
                     var updateMgr = new Updates();
+                    updateMgr.OnUpdateProgressChanged += progress => this.updateWindow?.UpdateProgress(progress);
                     updateMgr.OnUpdateCheckFinished += OnUpdateCheckFinished;
 
                     ChangelogWindow changelogWindow = null;

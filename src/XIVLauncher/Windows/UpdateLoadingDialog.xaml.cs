@@ -9,20 +9,27 @@ namespace XIVLauncher.Windows
     /// </summary>
     public partial class UpdateLoadingDialog : Window
     {
+        private readonly UpdateLoadingDialogViewModel _viewModel;
+
         public UpdateLoadingDialog()
         {
             InitializeComponent();
 
             AutoLoginDisclaimer.Visibility = App.Settings.AutologinEnabled ? Visibility.Visible : Visibility.Collapsed;
             ResetUidCacheDisclaimer.Visibility = App.Settings.UniqueIdCacheEnabled ? Visibility.Visible : Visibility.Collapsed;
-            if (ResetUidCacheDisclaimer.Visibility == Visibility.Visible
-                && AutoLoginDisclaimer.Visibility == Visibility.Visible) {
-                UpdateLoadingCard.Height += 19;
-            }
 
-            this.DataContext = new UpdateLoadingDialogViewModel();
+            _viewModel = new UpdateLoadingDialogViewModel();
+            this.DataContext = _viewModel;
 
             MouseMove += UpdateLoadingDialog_OnMouseMove;
+        }
+
+        internal void UpdateProgress(Updates.UpdateProgress progress)
+        {
+            if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+                return;
+
+            Dispatcher.BeginInvoke(() => _viewModel.ApplyProgress(progress));
         }
 
         private void UpdateLoadingDialog_OnMouseMove(object sender, MouseEventArgs e)
