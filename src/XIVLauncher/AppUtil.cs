@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -17,6 +18,38 @@ namespace XIVLauncher
 {
     public static class AppUtil
     {
+        public static bool StartOfficialLauncherOrOpenDownload(DirectoryInfo gamePath, Window parentWindow = null)
+        {
+            try
+            {
+                if (GameHelpers.TryStartOfficialLauncher(gamePath))
+                    return true;
+            }
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
+            {
+                // User cancelled the UAC elevation prompt.
+                return false;
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Failed to start official CN launcher");
+                CustomMessageBox.Show($"无法启动国服新版官方启动器。\n{ex.Message}", "官方启动器", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: parentWindow);
+                return false;
+            }
+
+            try
+            {
+                PlatformHelpers.OpenBrowser(GameHelpers.OfficialLauncherDownloadUrl);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Error(ex, "Failed to open official CN launcher download URL");
+                CustomMessageBox.Show($"未检测到国服新版官方启动器（{GameHelpers.OfficialLauncherExecutableName}），且无法打开下载页面：\n{GameHelpers.OfficialLauncherDownloadUrl}", "官方启动器", MessageBoxButton.OK, MessageBoxImage.Warning, parentWindow: parentWindow);
+            }
+
+            return false;
+        }
+
         /// <summary>
         ///     Gets the git hash value from the assembly
         ///     or null if it cannot be found.

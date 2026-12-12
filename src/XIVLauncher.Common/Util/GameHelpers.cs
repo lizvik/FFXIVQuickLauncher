@@ -54,22 +54,34 @@ public static class GameHelpers
         return true;
     }
 
-    public static FileInfo GetOfficialLauncherPath(DirectoryInfo gamePath) => new(Path.Combine(gamePath.FullName, "boot", "ffxivboot.exe"));
+    public const string OfficialLauncherExecutableName = "FFXIVBootV3.exe";
+    public const string OfficialLauncherDownloadUrl = "https://ff.web.sdo.com/web8/index.html#/download";
+
+    public static FileInfo GetOfficialLauncherPath(DirectoryInfo gamePath) => new(Path.Combine(gamePath.FullName, OfficialLauncherExecutableName));
+
+    public static bool TryStartOfficialLauncher(DirectoryInfo? gamePath)
+    {
+        if (gamePath == null)
+            return false;
+
+        var launcherPath = GetOfficialLauncherPath(gamePath);
+        if (!launcherPath.Exists)
+            return false;
+
+        Process.Start(new ProcessStartInfo
+        {
+            FileName = launcherPath.FullName,
+            WorkingDirectory = launcherPath.DirectoryName ?? gamePath.FullName,
+            UseShellExecute = true,
+        });
+
+        return true;
+    }
 
     public static void StartOfficialLauncher(DirectoryInfo gamePath, bool isSteam, bool isFreeTrial)
     {
-        var args = string.Empty;
-
-        if (isSteam && isFreeTrial)
-        {
-            args = "-issteamfreetrial";
-        }
-        else if (isSteam)
-        {
-            args = "-issteam";
-        }
-
-        Process.Start(GetOfficialLauncherPath(gamePath).FullName, args);
+        if (!TryStartOfficialLauncher(gamePath))
+            PlatformHelpers.OpenBrowser(OfficialLauncherDownloadUrl);
     }
 
     public static bool CheckIsGameOpen()
@@ -79,16 +91,19 @@ public static class GameHelpers
 
         var procs = Process.GetProcesses();
 
-        if (procs.Any(x => x.ProcessName == "ffxiv"))
+        if (procs.Any(x => x.ProcessName.Equals("ffxiv", StringComparison.OrdinalIgnoreCase)))
             return true;
 
-        if (procs.Any(x => x.ProcessName == "ffxiv_dx11"))
+        if (procs.Any(x => x.ProcessName.Equals("ffxiv_dx11", StringComparison.OrdinalIgnoreCase)))
             return true;
 
-        if (procs.Any(x => x.ProcessName == "ffxivboot"))
+        if (procs.Any(x => x.ProcessName.Equals("ffxivboot", StringComparison.OrdinalIgnoreCase)))
             return true;
 
-        if (procs.Any(x => x.ProcessName == "ffxivlauncher"))
+        if (procs.Any(x => x.ProcessName.Equals("FFXIVBootV3", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        if (procs.Any(x => x.ProcessName.Equals("ffxivlauncher", StringComparison.OrdinalIgnoreCase)))
             return true;
 
         return false;

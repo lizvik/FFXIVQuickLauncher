@@ -120,14 +120,11 @@ namespace XIVLauncher.Windows
 
         private void OriginalLauncherButton_OnClick(object sender, RoutedEventArgs e)
         {
-            var isSteam = CustomMessageBox.Builder
-                                          .NewFrom(Loc.Localize("LaunchAsSteam", "Launch as a steam user?"))
-                                          .WithButtons(MessageBoxButton.YesNo)
-                                          .WithImage(MessageBoxImage.Question)
-                                          .WithParentWindow(Window.GetWindow(this))
-                                          .Show() == MessageBoxResult.Yes;
+            var gamePath = !string.IsNullOrWhiteSpace(ViewModel.GamePath) && Directory.Exists(ViewModel.GamePath)
+                ? new DirectoryInfo(ViewModel.GamePath)
+                : App.Settings.GamePath;
 
-            GameHelpers.StartOfficialLauncher(App.Settings.GamePath, isSteam, false);
+            AppUtil.StartOfficialLauncherOrOpenDownload(gamePath, Window.GetWindow(this));
         }
 
         // All of the list handling is very dirty - but i guess it works

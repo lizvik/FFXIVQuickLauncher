@@ -210,50 +210,8 @@ namespace XIVLauncher.Windows
 
         private void OfficialLauncherButton_Click(object sender, RoutedEventArgs e)
         {
-            if (App.Settings.GamePath == null || !GameHelpers.GetOfficialLauncherPath(App.Settings.GamePath).Exists)
-            {
-                CustomMessageBox.Show(Loc.Localize("RunOfficialLauncherNotPresentError", "You don't have a game installation set up. XIVLauncher can't start the official launcher."), "Error", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: this);
-                return;
-            }
-
-            switch (Builder
-                    .NewFrom(Loc.Localize("RunOfficialLauncherConfirmSteam", "Do you have your game account associated with a Steam account? If so, Steam must be installed to continue."))
-                    .WithImage(MessageBoxImage.Question)
-                    .WithButtons(MessageBoxButton.YesNoCancel)
-                    .WithParentWindow(this)
-                    .Show())
-            {
-                case MessageBoxResult.Yes:
-                    var steam = App.Steam;
-
-                    try
-                    {
-                        if (!steam.IsValid)
-                        {
-                            steam.Initialize(Constants.STEAM_APP_ID);
-                        }
-
-                        Thread.Sleep(5000);
-
-                        GameHelpers.StartOfficialLauncher(App.Settings.GamePath, true, false);
-                    }
-                    catch (Exception)
-                    {
-                        CustomMessageBox.Show(Loc.Localize("RunOfficialLauncherSteamError", "Steam couldn't be loaded. Please start the game directly via Steam."), "Error", MessageBoxButton.OK, MessageBoxImage.Error, parentWindow: this);
-                        return;
-                    }
-
-                    break;
-
-                case MessageBoxResult.No:
-                    GameHelpers.StartOfficialLauncher(App.Settings.GamePath, false, false);
-                    break;
-
-                case MessageBoxResult.Cancel:
-                    return;
-            }
-
-            Environment.Exit(0);
+            if (AppUtil.StartOfficialLauncherOrOpenDownload(App.Settings.GamePath, this))
+                Environment.Exit(0);
         }
 
         private void DiscordButton_Click(object sender, RoutedEventArgs e)
